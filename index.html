@@ -82,6 +82,18 @@
           <label for="training-payout" id="training-label">Daily Training payout</label>
           <select id="training-payout" aria-describedby="training-help"></select>
           <p id="training-help"></p>
+          <label for="energy-capacity">Energy bar capacity</label>
+          <select id="energy-capacity">
+            <option value="">Use saved or starting capacity</option>
+            <option value="100">100 energy</option>
+            <option value="200">200 energy</option>
+            <option value="300">300 energy</option>
+            <option value="400">400 energy</option>
+            <option value="0">Unlimited energy</option>
+          </select>
+          <label for="energy-bars">Full energy bars per day</label>
+          <select id="energy-bars" aria-describedby="energy-help"><option value="1">1</option></select>
+          <p id="energy-help"></p>
           <label for="goal-filter">Filter goals</label>
           <input id="goal-filter" type="search" placeholder="Try Slow Time 15x15 or First Friend" autocomplete="off" aria-controls="goal">
           <p id="goal-count" role="status"></p>

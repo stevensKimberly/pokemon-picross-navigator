@@ -99,6 +99,15 @@ test('a mural distinguishes missing, unlocked, and solved tiles', () => {
   assert.throws(() => readGameSave(buffer), /decrypted Pokémon Picross save/);
 });
 
+test('energy capacity records each upgrade including unlimited energy', () => {
+  const buffer = checkpoint();
+  const view = new DataView(buffer);
+  for (const [level, capacity] of [100, 200, 300, 400, 0].entries()) {
+    view.setUint32(10816, level, true);
+    assert.equal(readGameSave(buffer).energyCapacity, capacity);
+  }
+});
+
 test('each world distinguishes awarded, skipped, and pending missions', () => {
   const buffer = checkpoint();
   const view = new DataView(buffer);
@@ -153,5 +162,34 @@ test('a later save can route through Area 25 to the Area 28 gate', () => {
   const alreadyOpened = findRoute(openingCatalog, openingSave(opened), 'area-28', 'gross');
   assert(!alreadyOpened.steps.some(step => step.id === 'enter-25'));
   assert.equal(alreadyOpened.gross, route.gross - 250);
+  assert.equal(route.gross, 480);
+});
+
+test('the Area 29 exit unlocks Area 28 next to Terrakion', () => {
+  const buffer = checkpoint(759, 5445, 756);
+  const view = new DataView(buffer);
+  view.setUint32(10788, ((1 << 23) - 1) | (1 << 29) | (1 << 30), true);
+  const chandelure = gameArea('normal', 29).stages[4].pokemonId;
+  view.setFloat32(368 + chandelure * 4, 3000, true);
+  const save = openingSave(readGameSave(buffer));
+  for (const objective of ['gross', 'puzzles', 'actions']) {
+    const route = findRoute(openingCatalog, save, 'capture-259', objective);
+    assert.deepEqual(route.steps.map(step => step.stage ?? step.id), ['enter-28-from-29', '28-08']);
+    assert.equal(route.gross, 230);
+    assert.equal(route.energy, 133);
+  }
+});
+
+test('a newly opened area can lead to an earlier area from its far entrance', () => {
+  const buffer = checkpoint(759, 5445, 756);
+  const view = new DataView(buffer);
+  view.setUint32(10788, 1 | (1 << 29) | (1 << 30), true);
+  const chandelure = gameArea('normal', 29).stages[4].pokemonId;
+  view.setFloat32(368 + chandelure * 4, 3000, true);
+  const route = findRoute(openingCatalog, openingSave(readGameSave(buffer)), 'area-25', 'puzzles');
+  assert.equal(route.steps[0].id, 'enter-28-from-29');
+  assert.equal(route.steps[1].stage, '28-08');
+  assert.equal(route.steps.at(-2).stage, '28-01');
+  assert.equal(route.steps.at(-1).id, 'enter-25-from-28');
   assert.equal(route.gross, 480);
 });

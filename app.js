@@ -4,6 +4,7 @@ import { areaAccess, areaLabel, gameArea, isMegaStage } from './game-reference.j
 import { GAME_SAVE_SIZE, readGameSave, editSavePicrites } from './game-save.js';
 import { openingCatalog, openingSave, megaPencilFact } from './game-planner.js';
 import { dailyTrainingLevelBonuses, dailyTrainingTimeBonus, megaPencilCost } from './game-rules-data.js';
+import { maximumEnergyBars } from './energy-estimate.js';
 import { challengeGoals, isGoalComplete } from './challenge-routes.js';
 import { renderWorldMap } from './world-map.js';
 import { applyManualClears, findRevisits } from './manual-progress.js';
@@ -215,6 +216,7 @@ function renderPuzzleMap() {
     if (stage.destination === undefined) {
       card.append(element('p', stage.mapStatus));
       card.append(element('p', `Puzzle size: ${stage.width} × ${stage.height}`));
+      if (stage.energy) card.append(element('p', `Energy for a clean solve: ${stage.energy}`));
       if (stage.skill) card.append(element('p', `${stage.skill.name} · supports ${stage.skill.width} × ${stage.skill.height}`));
       appendMissions(card, stage, world);
       if (stage.attemptStatus) card.append(element('p', `Stage progress: ${stage.attemptStatus}`));
@@ -289,6 +291,8 @@ $('game-save').addEventListener('change', async () => {
     gameProgress = progress;
     importedBytes = bytes;
     importedName = file.name;
+    $('energy-capacity').value = '';
+    $('energy-bars').value = '1';
     $('party-slots').value = String(progress.partySlots);
     $('mega-pencil-owned').checked = false;
     $('export-save').hidden = false;
@@ -314,6 +318,8 @@ $('game-save').addEventListener('change', async () => {
 $('clear-save').addEventListener('click', () => {
   gameSaveRevision++;
   gameProgress = importedBytes = importedName = undefined;
+  $('energy-capacity').value = '';
+  $('energy-bars').value = '1';
   $('party-slots').value = '1';
   $('mega-pencil-owned').checked = false;
   $('game-save').value = '';
@@ -338,6 +344,8 @@ $('reset-adjustments').addEventListener('click', () => {
   $('route-form').reset();
   $('picrite-override').value = '';
   $('training-payout').value = '0';
+  $('energy-capacity').value = '';
+  $('energy-bars').value = '1';
   $('party-slots').value = String(gameProgress?.partySlots ?? 1);
   $('mega-pencil-owned').checked = false;
   $('map-world').value = 'normal';
@@ -359,10 +367,31 @@ $('reset-picrites').addEventListener('click', () => {
 $('party-slots').addEventListener('change', () => render('', $('goal').value));
 $('mega-pencil-owned').addEventListener('change', () => render('', $('goal').value));
 
+const routeEnergyCapacity = () => $('energy-capacity').value === '' ? save.energyCapacity : Number($('energy-capacity').value);
+
+function renderEnergySettings() {
+  const capacity = routeEnergyCapacity();
+  const maximum = maximumEnergyBars(capacity);
+  const select = $('energy-bars');
+  const selected = Math.min(Number(select.value) || 1, maximum);
+  select.replaceChildren(...Array.from({ length: maximum }, (_, i) => element('option', i + 1)));
+  select.value = String(selected);
+  select.disabled = capacity === 0;
+  const source = gameProgress?.energyCapacity !== undefined ? 'Saved capacity' : 'Starting estimate';
+  $('energy-capacity').options[0].textContent = `${source} · ${save.energyCapacity ? `${save.energyCapacity} energy` : 'Unlimited energy'}`;
+  const hours = Math.floor(capacity / 60);
+  const minutes = capacity % 60;
+  $('energy-help').textContent = capacity ?
+    `A full refill takes ${hours}h ${minutes}m. Up to ${maximum} full bars fit in 24 hours.` : 'Energy does not limit this estimate.';
+}
+
+$('energy-capacity').addEventListener('change', renderEnergySettings);
+
 function routeSave() {
   const override = $('picrite-override').value;
   return { ...save, picrites: override === '' ? save.picrites : Number(override),
-    trainingBonus: Number($('training-payout').value) };
+    trainingBonus: Number($('training-payout').value), energyCapacity: routeEnergyCapacity(),
+    energyBars: Number($('energy-bars').value) };
 }
 
 function renderTrainingPayouts() {
@@ -428,6 +457,7 @@ function render(message = '', rememberGoal) {
   effectiveProgress.megaPencilOwned = $('mega-pencil-owned').checked;
   save = openingSave(effectiveProgress);
   renderTrainingPayouts();
+  renderEnergySettings();
   save.partySlots = Number($('party-slots').value);
   $('route-scope').hidden = false;
   const local = effectiveProgress.stages.size > (gameProgress?.stages.size ?? 0) ||
@@ -519,13 +549,16 @@ function showRoute(result) {
     ['Minimum starting balance', result.minimum], ['Additional Picrites needed', result.additional],
     ['Puzzle completions', result.puzzles], ['Counted actions', result.actions],
     ['Estimated days to fund this route', result.days],
+    ['Puzzle energy', result.energy],
+    [result.partial ? 'Estimated days for listed steps' : 'Estimated days to reach goal', result.calendarDays],
   ]) values.append(element('dt', label), element('dd', value ?? 'Unknown'));
   $('route-result').append(element('p', balance), values);
-  $('route-result').append(element('p', 'Assumes one successful Daily Training session per day. The estimate starts from your selected payout and accounts for increases along the route.'));
+  $('route-result').append(element('p', 'The goal estimate starts with a full bar, counts energy for successful solves, and allows Daily Training on the same days. It excludes solve time, failed attempts, and paid refills.'));
   if (result.steps.length) {
     $('route-result').append(element('h3', 'Steps'), list(result.steps.map(step => {
       const rewards = [step.cost && `spend ${step.cost} Picrites`, step.reward && `earn ${step.reward} Picrites`,
-        step.muralTiles && `earn ${step.muralTiles} mural ${step.muralTiles === 1 ? 'tile' : 'tiles'}`].filter(Boolean);
+        step.muralTiles && `earn ${step.muralTiles} mural ${step.muralTiles === 1 ? 'tile' : 'tiles'}`,
+        step.minimumEnergyCapacity && 'Professor Tetra funds the required upgrade to 200 energy'].filter(Boolean);
       return rewards.length ? `${step.label} (${rewards.join(', ')})` : step.label;
     }), 'ol'));
   }
@@ -534,7 +567,7 @@ function showRoute(result) {
 for (const id of ['goal', 'objective']) $(id).addEventListener('change', clearRoute);
 $('goal-filter').addEventListener('input', () => { clearRoute(); renderGoals(); });
 $('route-reset').addEventListener('click', () => { clearRoute(); $('route-status').textContent = 'Route cleared.'; });
-for (const id of ['picrite-override', 'training-payout']) $(id).addEventListener('change', () => {
+for (const id of ['picrite-override', 'training-payout', 'energy-capacity', 'energy-bars']) $(id).addEventListener('change', () => {
   if ((routeSteps.length || worker) && $('goal').value) $('route-form').requestSubmit();
 });
 $('route-form').addEventListener('submit', event => {

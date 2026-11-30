@@ -1,3 +1,5 @@
+import { energySchedule } from './energy-estimate.js';
+
 const has = (object, key) => Object.hasOwn(object, key);
 const count = value => Number.isSafeInteger(value) && value >= 0;
 const identifier = value => typeof value === 'string' && value.trim() !== '';
@@ -128,6 +130,87 @@ class Heap {
   }
 }
 
+// The game catalog adds facts permanently. Searching backward from the target
+// avoids exploring unrelated clear orders when a board has several entrances.
+function findPermanentRoute(catalog, save, goal, compare, limit) {
+  const initial = new Set(save.present);
+  if (goal.forbids.some(fact => initial.has(fact))) return { status: 'unreachable' };
+  const reachable = new Set(initial);
+  const pending = catalog.actions.filter(action => !action.forbids.some(fact => initial.has(fact) || goal.forbids.includes(fact)));
+  const producers = new Map();
+  let changed;
+  do {
+    changed = false;
+    for (let i = pending.length - 1; i >= 0; i--) {
+      const action = pending[i];
+      if (!action.requires.every(fact => reachable.has(fact))) continue;
+      pending.splice(i, 1);
+      for (const fact of action.adds) {
+        reachable.add(fact);
+        if (!producers.has(fact)) producers.set(fact, []);
+        producers.get(fact).push(action);
+      }
+      changed = true;
+    }
+  } while (changed);
+  if (!goal.requires.every(fact => reachable.has(fact))) return { status: 'unreachable' };
+
+  const available = [...new Set([...producers.values()].flat())];
+  const lowerBounds = Object.fromEntries(['gross', 'puzzles', 'actions', 'steps'].map(metric => {
+    const estimates = new Map([...initial].map(fact => [fact, 0]));
+    do {
+      changed = false;
+      for (const action of available) {
+        const cost = metric === 'gross' ? action.cost : metric === 'puzzles' ? Number(action.kind === 'puzzle') :
+          metric === 'actions' ? Number(counted.has(action.kind)) : 1;
+        const estimate = cost + Math.max(0, ...action.requires.map(fact => estimates.get(fact) ?? Infinity));
+        for (const fact of action.adds) {
+          if (estimate >= (estimates.get(fact) ?? Infinity)) continue;
+          estimates.set(fact, estimate);
+          changed = true;
+        }
+      }
+    } while (changed);
+    return [metric, estimates];
+  }));
+  // A prerequisite may help several goals. Using the largest lower bound
+  // for each metric avoids charging for shared prerequisites more than once.
+  const project = node => Object.fromEntries(Object.entries(lowerBounds).map(([metric, estimates]) =>
+    [metric, node[metric] + Math.max(0, ...[...node.needed].map(fact => estimates.get(fact)))]));
+  const needed = new Set(goal.requires.filter(fact => !initial.has(fact)));
+  const keyFor = facts => JSON.stringify([...facts].sort());
+  const root = { needed, key: keyFor(needed), gross: 0, puzzles: 0, actions: 0, steps: 0 };
+  root.estimate = project(root);
+  const queue = new Heap((a, b) => compare(a.estimate, b.estimate) || compare(b, a));
+  const best = new Map([[root.key, root]]);
+  queue.push(root);
+  let explored = 0;
+  while (queue.items.length) {
+    const node = queue.pop();
+    if (best.get(node.key) !== node) continue;
+    if (++explored > limit) return { status: 'limit' };
+    if (!node.needed.size) {
+      const steps = [];
+      for (let cursor = node; cursor.action; cursor = cursor.previous) steps.push(cursor.action);
+      return { status: 'found', steps, ...summarizeRoute(catalog, save, steps) };
+    }
+    for (const action of new Set([...node.needed].flatMap(fact => producers.get(fact) ?? []))) {
+      const needed = new Set(node.needed);
+      for (const fact of action.adds) needed.delete(fact);
+      for (const fact of action.requires) if (!initial.has(fact)) needed.add(fact);
+      const key = keyFor(needed);
+      const next = { needed, key, action, previous: node, gross: node.gross + action.cost,
+        puzzles: node.puzzles + Number(action.kind === 'puzzle'),
+        actions: node.actions + Number(counted.has(action.kind)), steps: node.steps + 1 };
+      if (best.has(key) && compare(best.get(key), next) <= 0) continue;
+      next.estimate = project(next);
+      best.set(key, next);
+      queue.push(next);
+    }
+  }
+  return { status: 'unreachable' };
+}
+
 export function findRoute(catalog, save, goalId, objective, limit = 100_000) {
   const goal = catalog.goals.find(item => item.id === goalId);
   if (!goal || !metrics.includes(objective)) throw new Error('Select a valid goal and objective.');
@@ -136,6 +219,7 @@ export function findRoute(catalog, save, goalId, objective, limit = 100_000) {
     for (const metric of order) if (a[metric] !== b[metric]) return a[metric] - b[metric];
     return 0;
   };
+  if (catalog.permanentProgress && save.complete) return findPermanentRoute(catalog, save, goal, compare, limit);
   const initial = progress(save);
   const removable = new Set(catalog.actions.flatMap(action => action.removes));
   const required = new Set(), forbidden = new Set();
@@ -201,7 +285,11 @@ export function summarizeRoute(catalog, save, steps) {
   let training = save.trainingMinimum;
   const facts = progress(save);
   const bonus = save.trainingBonus ?? 0;
+  const schedule = energySchedule(save);
+  let energy = 0;
   for (const step of steps) {
+    schedule?.take(step, training);
+    energy += (step.energy ?? 0) * (step.repetitions ?? 1);
     gross += step.cost;
     minimum = Math.max(minimum, gross - earned);
     earned += step.reward;
@@ -230,5 +318,6 @@ export function summarizeRoute(catalog, save, steps) {
   }
   return { gross, net: gross - earned, minimum, additional: save.picrites === null ? null : Math.max(0, minimum - save.picrites),
     puzzles: steps.filter(step => step.kind === 'puzzle').reduce((n, step) => n + (step.repetitions ?? 1), 0),
-    actions: steps.filter(step => counted.has(step.kind)).reduce((n, step) => n + (step.repetitions ?? 1), 0), days: save.picrites === null ? null : days };
+    actions: steps.filter(step => counted.has(step.kind)).reduce((n, step) => n + (step.repetitions ?? 1), 0),
+    days: save.picrites === null ? null : days, energy, calendarDays: steps.length ? schedule?.days : 0 };
 }

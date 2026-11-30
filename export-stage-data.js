@@ -34,3 +34,5 @@ console.log('export const stageData = [');
 for (let i = 0; i < records.length; i += 8) console.log(`  ${records.slice(i, i + 8).map(x => JSON.stringify(x)).join(', ')},`);
 console.log('];');
 console.log(`export const rareEncounters = ${JSON.stringify(rareIds)};`);
+const energy = read('stamina_count.dat', 317);
+console.log(`export const stageEnergy = ${JSON.stringify([...energy.subarray(0, 306)])};`);

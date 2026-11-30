@@ -10,7 +10,9 @@ From the checkout, run `python3 -m http.server 4173 --bind 127.0.0.1` and open `
 
 In **Progress data**, select any decrypted Pokémon Picross save with the supported 14,920-byte `20151110a` layout. The route planner names the active file. Use **Clear imported save** to unload it, or **Reset all adjustments** to start over with that save’s original progress. The map shows balance, clears, mission awards, best times, and normal-world access and prices. Return to the game map after claiming rewards before exporting a save.
 
-The planner uses board connections for ordinary catches and cross-checked gates. It skips purchases for areas the save already shows as unlocked. Enter a **Starting Picrites** override to compare affordability and use **Reset starting Picrites** to go back to the baseline. Select your minimum **Daily Training payout** in Picrites per day and set your **Available party slots**. Funding estimates include feasible mission rewards on planned solves and modeled increases to the training payout. They exclude time bonuses, play time, cooldowns, and timed events. The balance override does not change route ordering under the three optimization metrics.
+The planner uses board connections for ordinary catches and cross-checked gates. It can enter from either side, including Area 29 into Area 28, and skips purchases already recorded in the save. Enter a **Starting Picrites** override to compare affordability. Select your minimum **Daily Training payout** in Picrites per day and set your **Available party slots**. Funding estimates include feasible mission rewards and modeled increases to the training payout.
+
+The goal estimate starts with a full energy bar at the capacity in your save. You can change the capacity and the number of full bars you plan to spend per day. The default is one bar, and the maximum uses the game’s refill rate of one energy per minute. The estimate allows Daily Training on the same days and accounts for the order of purchases. It excludes puzzle-solving time, failed attempts, cooldowns, and paid refills.
 
 ### Manual save check
 

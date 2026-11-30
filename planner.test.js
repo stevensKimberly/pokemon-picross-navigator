@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { demoCatalog, demoSave } from './fixtures/planner-fixture.js';
-import { evaluate, findRoute, validateCatalog, validateSave } from './planner.js';
+import { evaluate, findRoute, summarizeRoute, validateCatalog, validateSave } from './planner.js';
+import { maximumEnergyBars } from './energy-estimate.js';
 
 test('only simultaneous stages with a known incomplete mission are ready', () => {
   const [lantern, ridge, falls] = evaluate(demoCatalog, demoSave);
@@ -76,4 +77,19 @@ test('file validators reject invalid data and accept the demo schemas', () => {
   assert.equal(validateSave(demoSave), demoSave);
   assert.throws(() => validateSave({ ...demoSave, absent: demoSave.present }));
   assert.throws(() => validateCatalog({ ...demoCatalog, actions: [null] }));
+});
+test('energy and Daily Training run on the same days and respect purchase order', () => {
+  const save = { present: [], absent: [], complete: true, picrites: 0, trainingMinimum: 10, energyCapacity: 200 };
+  const step = (energy, cost = 0) => ({ energy, cost, reward: 0, adds: [], removes: [] });
+  const purchase = step(0, 30);
+  const puzzles = [step(200), step(200), step(200)];
+  assert.equal(summarizeRoute({}, save, [...puzzles, purchase]).calendarDays, 3);
+  const gated = summarizeRoute({}, save, [purchase, ...puzzles]);
+  assert.equal(gated.calendarDays, 5);
+  assert.equal(gated.days, 3);
+  assert.equal(gated.energy, 600);
+  assert.equal(summarizeRoute({}, { ...save, energyBars: 2 }, [purchase, ...puzzles]).calendarDays, 4);
+  assert.equal(summarizeRoute({}, { ...save, energyCapacity: 0 }, [purchase, ...puzzles]).calendarDays, 3);
+  assert.deepEqual([100, 200, 300, 400].map(maximumEnergyBars), [14, 7, 4, 3]);
+  assert.equal(summarizeRoute({}, { ...save, energyBars: 20 }, [step(1500)]).calendarDays, 2);
 });

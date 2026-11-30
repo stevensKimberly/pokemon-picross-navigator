@@ -183,7 +183,7 @@ export function findMissionRoute(catalog, save, goal, objective) {
       if (!(earned & preferred)) break;
       const action = step(`missions-${key}-${earned}`, `Replay ${stage.label} · ${stage.mapStatus}`,
         world === 'normal' ? stage.code : undefined);
-      steps.push(creditSolve(world, stage, action, awards, earned));
+      steps.push(creditSolve(world, stage, { ...action, energy: stage.energy }, awards, earned));
       progress = count();
     }
     const unresolved = missingBits & ~(awards.get(key) ?? 0);

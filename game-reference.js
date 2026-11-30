@@ -1,7 +1,7 @@
 import { gameMaps } from './game-map-data.js';
 import { pokemonNames } from './pokemon-names.js';
 import { areaCosts } from './game-rules-data.js';
-import { stageData } from './game-stage-data.js';
+import { stageData, stageEnergy } from './game-stage-data.js';
 import { encounterSkill, encounterType, missionRequirements } from './game-challenges.js';
 
 export const areaLabel = area => `Area ${String(area).padStart(2, '0')}`;
@@ -27,7 +27,7 @@ export function gameArea(world, area, progress) {
     const timeGoal = world === 'normal' ? normalTime : alternateTime;
     const attemptStatus = progress ? (gameStatus === 'Cleared' ? 'Cleared' : 'Not attempted') : undefined;
     return { ...stage(i + 1, `Stage ${code}`, pokemonName ?? title), code, gameStatus, attemptStatus, pokemonName, pokemonId: pokemon[i],
-      bestTimeFrames: progress?.times.get(`${world}:${code}`), width, height,
+      bestTimeFrames: progress?.times.get(`${world}:${code}`), width, height, energy: stageEnergy[pokemon[i]] ?? 0,
       timeGoal, type: encounterType(pokemon[i]), skill: encounterSkill(pokemon[i]), requirements: missionRequirements(world, pokemon[i], timeGoal) };
   });
   for (const exit of exits) stages.push({ ...stage(`a${exit}`, areaLabel(exit), 'Area marker', exit),
