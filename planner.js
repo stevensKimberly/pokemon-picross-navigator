@@ -171,7 +171,7 @@ export function findRoute(catalog, save, goalId, objective, limit = 100_000) {
       const steps = [];
       for (let cursor = node; cursor.action; cursor = cursor.previous) steps.push(cursor.action);
       steps.reverse();
-      return { status: 'found', steps, ...summarize(catalog, save, steps) };
+      return { status: 'found', steps, ...summarizeRoute(catalog, save, steps) };
     }
     unknown ||= goalStatus === 'Unknown';
     for (const action of actions) {
@@ -196,7 +196,7 @@ export function findRoute(catalog, save, goalId, objective, limit = 100_000) {
   return { status: unknown ? 'unknown' : 'unreachable' };
 }
 
-function summarize(catalog, save, steps) {
+export function summarizeRoute(catalog, save, steps) {
   let gross = 0, earned = 0, minimum = 0, funds = save.picrites, days = 0;
   let training = save.trainingMinimum;
   const facts = progress(save);

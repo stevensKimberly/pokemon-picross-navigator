@@ -37,8 +37,12 @@
       <div id="reference-controls" hidden>
         <label for="map-world">World</label>
         <select id="map-world"><option value="normal">Normal world</option><option value="alternate">Alternate world</option></select>
-        <label for="map-area">Area</label>
-        <select id="map-area"></select>
+        <button id="world-back" type="button" hidden>← All areas</button>
+        <div id="world-zoom" class="world-zoom" role="group" aria-label="World map zoom">
+          <button id="zoom-out" type="button" aria-label="Zoom out">−</button>
+          <output id="zoom-value" aria-live="polite">100%</output>
+          <button id="zoom-in" type="button" aria-label="Zoom in">+</button>
+        </div>
       </div>
       <div id="map-content"></div>
     </section>
@@ -56,16 +60,23 @@
     <div class="columns">
       <section aria-labelledby="puzzles-title">
         <h2 id="puzzles-title">Puzzle checklist</h2>
+        <p>Tap a stage card to mark it cleared. Your browser saves these marks and uses them alongside your imported progress.</p>
+        <p id="manual-count" role="status"></p>
+        <div id="unlocks" aria-live="polite" hidden></div>
         <h3 id="ready-title">Ready for one attempt</h3>
         <div id="ready"></div>
         <h3>Other puzzles</h3>
         <div id="other"></div>
+        <details id="completed-list"><summary id="completed-title">Cleared stages</summary><div id="completed"></div></details>
       </section>
       <section aria-labelledby="route-title">
         <h2 id="route-title">Route planner</h2>
         <p id="route-start" role="status"></p>
-        <p id="route-scope" hidden>Normal-world routes use board connections and cross-checked area gates. They exclude special encounters, mission rewards, and training bonuses. An area with unconfirmed access may appear as a conditional purchase.</p>
+        <p id="route-scope" hidden>Routes use normal-world board connections and cross-checked gates. Medal routes cover the tutorial, areas opened, and Pokémon caught. Estimates exclude special encounters, mission rewards, and training bonuses.</p>
         <form id="route-form">
+          <label for="goal-filter">Filter goals</label>
+          <input id="goal-filter" type="search" placeholder="Try Slow Time 15x15 or First Friend" autocomplete="off" aria-controls="goal">
+          <p id="goal-count" role="status"></p>
           <label for="goal">Goal</label>
           <select id="goal" required disabled><option value="">Load progress data</option></select>
           <label for="objective">Optimize for</label>
@@ -74,7 +85,10 @@
             <option value="puzzles">Fewest puzzle completions</option>
             <option value="actions">Fewest actions</option>
           </select>
-          <button type="submit" id="plan" disabled>Find route</button>
+          <div class="route-buttons">
+            <button type="submit" id="plan" disabled>Find route</button>
+            <button type="button" id="route-reset" class="secondary-button">Clear route</button>
+          </div>
         </form>
         <p id="route-status" role="status"></p>
         <div id="route-result"></div>

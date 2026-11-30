@@ -2,6 +2,7 @@ import { gameMaps } from './game-map-data.js';
 import { pokemonNames } from './pokemon-names.js';
 import { areaCosts } from './game-rules-data.js';
 import { stageData } from './game-stage-data.js';
+import { encounterSkill, missionRequirements } from './game-challenges.js';
 
 export const areaLabel = area => `Area ${String(area).padStart(2, '0')}`;
 const tutorialNames = { '00-01': 'Poké Ball tutorial', '00-02': 'Potion tutorial', '00-03': 'Egg tutorial',
@@ -18,9 +19,10 @@ export function gameArea(world, area, progress) {
     const [width, height, normalTime, alternateTime] = stageData[pokemon[i]];
     const gameStatus = progress?.stages.get(`${world}:${code}`) ?? (progress ? 'Unknown' : undefined);
     const title = (world === 'normal' && tutorialNames[code]) || 'Tutorial puzzle';
-    return { ...stage(i + 1, `Stage ${code}`, pokemonName ?? title), gameStatus, pokemonName, pokemonId: pokemon[i],
+    const timeGoal = world === 'normal' ? normalTime : alternateTime;
+    return { ...stage(i + 1, `Stage ${code}`, pokemonName ?? title), code, gameStatus, pokemonName, pokemonId: pokemon[i],
       bestTimeFrames: progress?.times.get(`${world}:${code}`), width, height,
-      timeGoal: world === 'normal' ? normalTime : alternateTime };
+      timeGoal, skill: encounterSkill(pokemon[i]), requirements: missionRequirements(world, pokemon[i], timeGoal) };
   });
   for (const exit of exits) stages.push({ ...stage(`a${exit}`, areaLabel(exit), 'Area marker', exit),
     unlockCost: areaCosts[exit], gameStatus: progress ? progress.openedAreas.has(exit) ? 'Unlocked' : 'Unknown' : undefined });

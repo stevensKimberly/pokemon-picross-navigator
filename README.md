@@ -4,7 +4,7 @@ Picross Navigator checks whether every mission in a puzzle can be completed in o
 
 ## Run locally
 
-From the checkout, run `python3 -m http.server 4173 --bind 127.0.0.1` and open `http://127.0.0.1:4173`. **Game map** opens by default and covers 621 stage placements, 31 areas per world, puzzle sizes, and timed missions. Select a stage to inspect its details or choose **Plan route** on a supported Pokémon or area marker. The route planner starts with new-game progress until a save is imported. Run tests with `npm test` on Node.js 20 or later.
+From the checkout, run `python3 -m http.server 4173 --bind 127.0.0.1` and open `http://127.0.0.1:4173`. **Game map** opens on 31 connected areas. Use the world selector to switch to Alt-World, the zoom buttons to scale the overview, or tap an area to zoom down to its stages. Select a stage for missions or choose **Plan route** on a supported Pokémon or area marker. **Clear route** removes the current route and its highlights. Run tests with `npm test` on Node.js 20 or later.
 
 ## Data format
 
@@ -19,6 +19,10 @@ The built-in planner estimates routes for ordinary normal-world catches and cros
 3. Choose a supported goal on the map and compare its gate, stage numbers, and Picrite price with the game. An area you opened but never played may be shown as **Unknown** and appear as a conditional purchase. That case is especially useful to report.
 
 The two optional custom planner inputs must be JSON, up to 8 MiB each, and declare the same `ruleset` identifier.
+
+Stage cards show the timed, party, skill, and same-solve requirements extracted from the selected world. **Filter goals** accepts names and terms such as `Slow Time 15x15`, `First Friend`, or `Area 25`. A skill route looks for a captured or reachable Pokémon that supports at least that puzzle width and height, using the selected optimization. Built-in medal routes cover tutorial, area unlock, and Pokémon capture milestones. A milestone can be met even if the save’s medal claim state is unknown. Multi-step medal routes are estimates and can stop at partial progress when the remaining routes are outside the model.
+
+Tap a stage card in the checklist or choose **Mark cleared** on the game map. The stage moves to **Cleared stages** and turns green. Tap its checklist card again or choose **Undo clear** on the map to remove the manual mark. Manual clears are stored in this browser and feed the game route planner without editing your save file or adding an assumed reward to your Picrite balance. When a manual clear changes your options, the checklist highlights newly available first clears and previously cleared stages whose missions can now use a newly available Pokémon, type, or compatible skill. These are replay suggestions. Other mission requirements may still apply.
 
 A normalized save looks like this:
 

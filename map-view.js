@@ -157,6 +157,12 @@ export function renderMap(root, catalog, stages, element, puzzleCard, reference 
   positionLines();
   return {
     dispose: () => observer.disconnect(),
+    focus: () => scroller.focus(),
+    focusNode(id) {
+      if (!buttons.has(id)) return;
+      select(id);
+      buttons.get(id).focus();
+    },
     showRoute(steps) {
       const visits = new Map();
       for (const [index, step] of steps.entries()) {
