@@ -1,0 +1,6 @@
+{
+  "name": "pokemon-picross-navigator",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test" }
+}

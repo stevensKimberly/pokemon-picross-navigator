@@ -1,0 +1,106 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { GAME_SAVE_SIZE, readGameSave } from './game-save.js';
+import { gameArea } from './game-reference.js';
+import { openingCatalog, openingSave } from './game-planner.js';
+import { findRoute, validateCatalog, validateSave } from './planner.js';
+
+function checkpoint(picrites = 0, first = -1, second = -1) {
+  const buffer = new ArrayBuffer(GAME_SAVE_SIZE);
+  new Uint8Array(buffer).set(new TextEncoder().encode('20151110a\0'));
+  const view = new DataView(buffer);
+  for (let offset = 368; offset < 2880; offset += 4) view.setFloat32(offset, -1, true);
+  view.setFloat32(1592, first, true);
+  view.setFloat32(1596, second, true);
+  view.setUint32(2880, picrites, true);
+  return buffer;
+}
+
+test('verified tutorial checkpoints distinguish clear, unlock, and lock', () => {
+  for (const [balance, first, second, expected] of [
+    [0, -1, -1, ['Unlocked', 'Locked', 'Locked']],
+    [30, 5445, -1, ['Cleared', 'Unlocked', 'Locked']],
+    [60, 5445, 756, ['Cleared', 'Cleared', 'Unlocked']],
+  ]) {
+    const progress = readGameSave(checkpoint(balance, first, second));
+    assert.equal(progress.picrites, balance);
+    assert.deepEqual(gameArea('normal', 0, progress).stages.slice(0, 4).map(stage => stage.gameStatus), [...expected, 'Locked']);
+    assert.equal(gameArea('alternate', 0, progress).stages[0].gameStatus, 'Unknown');
+  }
+});
+
+test('time tables use encounter IDs in each world and preserve unknown access', () => {
+  const buffer = checkpoint(70, 5445, 756);
+  const view = new DataView(buffer);
+  const alternateId = gameArea('alternate', 2).stages[0].pokemonId;
+  view.setFloat32(368 + (314 + alternateId) * 4, 3000, true);
+  view.setFloat32(368 + 113 * 4, 6000, true);
+  const progress = readGameSave(buffer);
+  assert.equal(gameArea('normal', 1, progress).stages[0].bestTimeFrames, 6000);
+  assert.equal(gameArea('normal', 1, progress).stages[1].gameStatus, 'Unknown');
+  assert.equal(gameArea('alternate', 2, progress).stages[0].bestTimeFrames, 3000);
+  assert.deepEqual([...progress.openedAreas], [0, 1, 2]);
+  assert.ok(progress.captured.has(113));
+  assert.ok(progress.captured.has(alternateId));
+});
+
+test('imported saves drive opening routes and funding estimates', () => {
+  const state = validateSave(openingSave(readGameSave(checkpoint(60, 5445, 756))));
+  const route = findRoute(validateCatalog(openingCatalog), state, 'area-2', 'puzzles');
+  assert.equal(route.status, 'found');
+  assert.equal(route.steps[0].id, 'clear-00-03');
+  assert.equal(route.steps.at(-1).id, 'enter-2');
+  assert.equal(route.gross, 50);
+  assert.equal(route.net, -70);
+  assert.equal(route.additional, 0);
+  assert.equal(route.puzzles, 6);
+  const next = findRoute(openingCatalog, state, 'area-3', 'actions');
+  assert.deepEqual(next.steps.slice(-4).map(step => step.id), ['clear-02-01', 'clear-02-02', 'clear-02-03', 'enter-3']);
+  assert.equal(next.gross, 110);
+
+  const lowBalance = checkpoint(4, 5445, 756);
+  const view = new DataView(lowBalance);
+  for (const id of [308, 309, 310, 113, 23, 227]) view.setFloat32(368 + id * 4, 3000, true);
+  const funded = findRoute(openingCatalog, openingSave(readGameSave(lowBalance)), 'area-2', 'gross');
+  assert.deepEqual(funded.steps.map(step => step.id), ['enter-2']);
+  assert.equal(funded.additional, 46);
+  assert.equal(funded.days, 12);
+});
+
+test('does not interpret malformed and contradictory saves as progress', () => {
+  assert.throws(() => readGameSave(new ArrayBuffer(0)), /all\.dat/);
+  assert.throws(() => readGameSave(new ArrayBuffer(GAME_SAVE_SIZE)), /all\.dat/);
+  assert.throws(() => readGameSave(checkpoint(0, NaN)), /all\.dat/);
+  assert.throws(() => readGameSave(checkpoint(0, -1, 756)), /disagree/);
+});
+
+test('separate Area 05 branches use their own gate and the five-Picrite training rate', () => {
+  const buffer = checkpoint(0, 5445, 756);
+  const view = new DataView(buffer);
+  for (const id of [308, 309, 310, 146]) view.setFloat32(368 + id * 4, 3000, true);
+  const save = openingSave(readGameSave(buffer));
+  const left = findRoute(openingCatalog, save, 'area-6', 'actions');
+  const right = findRoute(openingCatalog, save, 'area-7', 'actions');
+  assert.deepEqual(left.steps.map(step => step.id), ['clear-05-03', 'clear-05-04', 'enter-6']);
+  assert.deepEqual(right.steps.map(step => step.id), ['clear-05-03', 'clear-05-05', 'enter-7']);
+  assert.equal(left.days, 18);
+  assert.equal(right.days, 20);
+  view.setFloat32(368 + 185 * 4, 3000, true); // A clear in Area 07 proves its own branch is open.
+  const progressed = openingSave(readGameSave(buffer));
+  assert.equal(findRoute(openingCatalog, progressed, 'area-7', 'actions').steps.length, 0);
+  assert.equal(findRoute(openingCatalog, progressed, 'area-6', 'actions').gross, 90);
+});
+
+test('a later save can route through Area 25 to the Area 28 gate', () => {
+  const buffer = checkpoint(759, 5445, 756);
+  const view = new DataView(buffer);
+  const gate = gameArea('normal', 22).stages[5].pokemonId;
+  for (const id of [308, 309, 310, gate]) view.setFloat32(368 + id * 4, 3000, true);
+  const save = openingSave(readGameSave(buffer));
+  const route = findRoute(openingCatalog, save, 'area-28', 'gross');
+  assert.equal(route.status, 'found');
+  assert.equal(route.steps[0].id, 'enter-25');
+  assert.equal(route.steps.at(-2).stage, '25-11');
+  assert.equal(route.steps.at(-1).id, 'enter-28');
+  assert.equal(route.gross, 480);
+});

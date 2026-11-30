@@ -1,0 +1,47 @@
+import { gameMaps } from './game-map-data.js';
+
+export const GAME_SAVE_SIZE = 14_920;
+const SIGNATURE = '20151110a\0';
+const TIME_TABLE_OFFSET = 368;
+const WORLD_SLOTS = 314;
+const PICRITE_BALANCE = 2880;
+export const stageCode = (area, stage) => `${String(area).padStart(2, '0')}-${String(stage).padStart(2, '0')}`;
+
+export function readGameSave(buffer) {
+  const invalid = () => new Error('Expected an extracted Pokémon Picross all.dat save (20151110a layout).');
+  if (buffer.byteLength !== GAME_SAVE_SIZE) throw invalid();
+  const signature = String.fromCharCode(...new Uint8Array(buffer, 0, SIGNATURE.length));
+  if (signature !== SIGNATURE) throw invalid();
+
+  const data = new DataView(buffer);
+  const stages = new Map();
+  const times = new Map();
+  const openedAreas = new Set([0]);
+  const captured = new Set();
+  for (const [worldIndex, world] of ['normal', 'alternate'].entries()) {
+    for (const [area, { pokemon }] of gameMaps[world].entries()) {
+      for (const [index, id] of pokemon.entries()) {
+        const offset = TIME_TABLE_OFFSET + (worldIndex * WORLD_SLOTS + id) * 4;
+        const time = data.getFloat32(offset, true);
+        if (time !== -1 && (!Number.isFinite(time) || time < 0)) throw invalid();
+        const key = `${world}:${stageCode(area, index + 1)}`;
+        times.set(key, time === -1 ? null : time);
+        if (time === -1) continue;
+        stages.set(key, 'Cleared');
+        openedAreas.add(area);
+        if (area > 0) captured.add(id);
+      }
+    }
+  }
+  let previous = true;
+  for (let stage = 1; stage <= 5; stage++) {
+    const key = `normal:${stageCode(0, stage)}`;
+    const cleared = times.get(key) !== null;
+    if (cleared && !previous) throw new Error('The opening tutorial records disagree.');
+    if (!cleared) stages.set(key, previous ? 'Unlocked' : 'Locked');
+    previous = cleared;
+  }
+  // A recorded clear proves the area was accessible. Empty time slots do not
+  // distinguish an unopened area from one that has not been played yet.
+  return { picrites: data.getUint32(PICRITE_BALANCE, true), stages, times, openedAreas, captured };
+}

@@ -1,0 +1,33 @@
+import { gameMaps } from './game-map-data.js';
+import { pokemonNames } from './pokemon-names.js';
+import { areaCosts } from './game-rules-data.js';
+import { stageData } from './game-stage-data.js';
+
+export const areaLabel = area => `Area ${String(area).padStart(2, '0')}`;
+const tutorialNames = { '00-01': 'Poké Ball tutorial', '00-02': 'Potion tutorial', '00-03': 'Egg tutorial',
+  '00-04': 'Repel tutorial', '00-05': 'Poké Doll tutorial' };
+
+export function gameArea(world, area, progress) {
+  const { puzzles, pokemon, exits, links, board } = gameMaps[world][area];
+  const stage = (id, label, mapStatus, destination) => ({
+    id: String(id), label, mapStatus, destination, requires: [], missions: [], status: 'Unknown',
+  });
+  const stages = Array.from({ length: puzzles }, (_, i) => {
+    const code = `${String(area).padStart(2, '0')}-${String(i + 1).padStart(2, '0')}`;
+    const pokemonName = pokemonNames[pokemon[i]];
+    const [width, height, normalTime, alternateTime] = stageData[pokemon[i]];
+    const gameStatus = progress?.stages.get(`${world}:${code}`) ?? (progress ? 'Unknown' : undefined);
+    const title = (world === 'normal' && tutorialNames[code]) || 'Tutorial puzzle';
+    return { ...stage(i + 1, `Stage ${code}`, pokemonName ?? title), gameStatus, pokemonName, pokemonId: pokemon[i],
+      bestTimeFrames: progress?.times.get(`${world}:${code}`), width, height,
+      timeGoal: world === 'normal' ? normalTime : alternateTime };
+  });
+  for (const exit of exits) stages.push({ ...stage(`a${exit}`, areaLabel(exit), 'Area marker', exit),
+    unlockCost: areaCosts[exit], gameStatus: progress ? progress.openedAreas.has(exit) ? 'Unlocked' : 'Unknown' : undefined });
+  return {
+    label: `${world === 'normal' ? 'Normal world' : 'Alternate world'} · ${areaLabel(area)}`,
+    stages,
+    board,
+    mapEdges: links.map(([from, to]) => ({ from: String(from), to: String(to), label: 'Map connection' })),
+  };
+}
