@@ -1,7 +1,6 @@
 import { gameMaps } from './game-map-data.js';
 import { areaLabel } from './game-reference.js';
 
-const columns = 8;
 const stepX = 142, stepY = 79;
 const edgeKey = (from, to) => `${Math.min(from, to)}:${Math.max(from, to)}`;
 
@@ -21,18 +20,14 @@ export function worldLayout(areas) {
     groups.get(level).push(area);
   }
   const stackHeight = Math.max(...[...groups.values()].map(group => group.length));
-  const rows = Math.ceil(groups.size / columns);
   const positions = new Map();
   for (const [level, group] of groups) {
-    const row = Math.floor(level / columns);
-    const offset = level % columns;
-    const col = row % 2 ? columns - 1 - offset : offset;
     group.forEach((area, index) => positions.set(area, {
-      x: 68 + col * stepX,
-      y: 51 + row * (stackHeight + 1) * stepY + (index + (stackHeight - group.length) / 2) * stepY,
+      x: 68 + level * stepX,
+      y: 51 + (index + (stackHeight - group.length) / 2) * stepY,
     }));
   }
-  return { edges, positions, width: 136 + (columns - 1) * stepX, height: 102 + (rows * (stackHeight + 1) - 2) * stepY };
+  return { edges, positions, width: 136 + (groups.size - 1) * stepX, height: 102 + (stackHeight - 1) * stepY };
 }
 
 export function renderWorldMap(root, world, progress, element, openArea, startingZoom = 1) {
@@ -71,7 +66,15 @@ export function renderWorldMap(root, world, progress, element, openArea, startin
     pin.className = 'area-pin';
     const title = element('strong', areaLabel(area));
     const count = gameMaps[world][area].puzzles;
-    pin.append(title, element('span', `${count} stages`));
+    const thumbnail = element('span');
+    thumbnail.className = 'area-thumbnail';
+    thumbnail.setAttribute('aria-hidden', 'true');
+    for (const cell of gameMaps[world][area].board.cells) {
+      const pixel = element('span');
+      pixel.className = cell === null ? '' : typeof cell === 'number' ? 'stage-pixel' : 'exit-pixel';
+      thumbnail.append(pixel);
+    }
+    pin.append(title, thumbnail, element('span', `${count} stages`));
     if (progress.openedAreas.has(area)) pin.classList.add('area-visited');
     Object.assign(pin.style, { left: `${x}px`, top: `${y}px` });
     pin.addEventListener('click', () => openArea(area, true));

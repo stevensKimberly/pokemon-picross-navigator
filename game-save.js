@@ -5,10 +5,12 @@ const SIGNATURE = '20151110a\0';
 const TIME_TABLE_OFFSET = 368;
 const WORLD_SLOTS = 314;
 const PICRITE_BALANCE = 2880;
+const AWARD_NIBBLE = 7232;
+const MISSION_SLOTS = 306;
 export const stageCode = (area, stage) => `${String(area).padStart(2, '0')}-${String(stage).padStart(2, '0')}`;
 
 export function readGameSave(buffer) {
-  const invalid = () => new Error('Expected an extracted Pokémon Picross all.dat save (20151110a layout).');
+  const invalid = () => new Error('Expected a decrypted Pokémon Picross save (20151110a layout).');
   if (buffer.byteLength !== GAME_SAVE_SIZE) throw invalid();
   const signature = String.fromCharCode(...new Uint8Array(buffer, 0, SIGNATURE.length));
   if (signature !== SIGNATURE) throw invalid();
@@ -18,6 +20,7 @@ export function readGameSave(buffer) {
   const times = new Map();
   const openedAreas = new Set([0]);
   const captured = new Set();
+  const missionMasks = new Map();
   for (const [worldIndex, world] of ['normal', 'alternate'].entries()) {
     for (const [area, { pokemon }] of gameMaps[world].entries()) {
       for (const [index, id] of pokemon.entries()) {
@@ -25,6 +28,10 @@ export function readGameSave(buffer) {
         const time = data.getFloat32(offset, true);
         if (time !== -1 && (!Number.isFinite(time) || time < 0)) throw invalid();
         const key = `${world}:${stageCode(area, index + 1)}`;
+        if (id < MISSION_SLOTS) {
+          const slot = AWARD_NIBBLE + worldIndex * MISSION_SLOTS + id;
+          missionMasks.set(key, (data.getUint8(slot >> 1) >> (4 * (slot % 2))) & 15);
+        }
         times.set(key, time === -1 ? null : time);
         if (time === -1) continue;
         stages.set(key, 'Cleared');
@@ -43,5 +50,13 @@ export function readGameSave(buffer) {
   }
   // A recorded clear proves the area was accessible. Empty time slots do not
   // distinguish an unopened area from one that has not been played yet.
-  return { picrites: data.getUint32(PICRITE_BALANCE, true), stages, times, openedAreas, captured };
+  return { picrites: data.getUint32(PICRITE_BALANCE, true), stages, times, openedAreas, captured, missionMasks };
+}
+
+export function editSavePicrites(buffer, amount) {
+  readGameSave(buffer);
+  if (!Number.isSafeInteger(amount) || amount < 0 || amount > 0xffffffff) throw new Error('Enter a valid whole Picrite balance.');
+  const copy = buffer.slice(0);
+  new DataView(copy).setUint32(PICRITE_BALANCE, amount, true);
+  return copy;
 }

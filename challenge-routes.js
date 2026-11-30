@@ -1,6 +1,7 @@
 import { encounterSkill, medalGoals, skillNames, skillSizes } from './game-challenges.js';
 import { pokemonNames } from './pokemon-names.js';
 import { findRoute, summarizeRoute } from './planner.js';
+import { findMissionRoute, missionAwardCount, muralGoals, totalMissionAwards } from './mission-routes.js';
 
 const captureFact = id => `Pokémon ${id} captured`;
 const metrics = ['gross', 'puzzles', 'actions'];
@@ -10,7 +11,30 @@ export const skillGoals = skillNames.flatMap((name, skill) => skillSizes.map(([w
   id: `skill-${skill}-${width}`, kind: 'Skill and size', skill, width, height,
   label: `${name} · ${width} × ${height}`, name,
 })));
-export const challengeGoals = [...skillGoals, ...medalGoals];
+const missionMedals = [
+  ['normal', 'First Trial', 1], ['normal', 'Path of Trials: Just Started', 10],
+  ['normal', 'Path of Trials: Finally Halfway', 600], ['normal', 'Path of Trials: Almost There', 999],
+  ['normal', 'Ruler of the Path of Trials', totalMissionAwards('normal')],
+  ['alternate', 'First Challenge in Alt-World', 1], ['alternate', 'Alt-World: Endless Road', 10],
+  ['alternate', 'Alt-World: Second Half', 600],
+].map(([world, name, target], index) => ({ id: `mission-medal-${index}`, kind: 'Medal', world, name, target,
+  label: `${name} · Earn ${target} ${world === 'normal' ? 'normal-world' : 'alternate-world'} mission awards` }));
+export const challengeGoals = [...skillGoals, ...medalGoals, ...missionMedals, ...muralGoals];
+
+const medalCount = (save, measure) => measure === 'tutorial' ? Number(save.present.includes('Cleared stage 00-05')) :
+  save.present.filter(fact => (measure === 'areas' ? /^Opened Area (?!00$)\d{2}$/ : /^Pokémon \d+ captured$/).test(fact)).length;
+
+export function isGoalComplete(goal, save, confirmed = new Set(save.present)) {
+  if (goal.mural) return save.muralRemaining?.[goal.id] === 0;
+  if (goal.world) return missionAwardCount(save, goal.world) >= goal.target;
+  if (goal.measure) return medalCount(save, goal.measure) >= goal.target;
+  if (goal.skill !== undefined) return pokemonNames.some((_, id) => {
+    if (!confirmed.has(captureFact(id))) return false;
+    const provider = encounterSkill(id);
+    return provider?.skill === goal.skill && provider.width >= goal.width && provider.height >= goal.height;
+  });
+  return goal.requires?.every(fact => confirmed.has(fact)) && !goal.forbids?.some(fact => confirmed.has(fact));
+}
 
 function better(candidate, best, order) {
   if (!best) return true;
@@ -71,10 +95,9 @@ function advance(save, steps) {
 
 function medalRoute(catalog, save, medal, objective) {
   const tutorial = medal.measure === 'tutorial';
-  const measure = medal.measure === 'areas' ? /^Opened Area (?!00$)\d{2}$/ : /^Pokémon \d+ captured$/;
   const candidates = tutorial ? [makeGoal('tutorial', 'Medal', 'Complete the tutorial', ['Cleared stage 00-05'])] :
     catalog.goals.filter(goal => goal.kind === (medal.measure === 'areas' ? 'Area' : 'Pokémon'));
-  const count = state => tutorial ? Number(state.present.includes('Cleared stage 00-05')) : state.present.filter(fact => measure.test(fact)).length;
+  const count = state => medalCount(state, medal.measure);
   let state = save;
   const steps = [];
   let limited = false;
@@ -96,6 +119,8 @@ function medalRoute(catalog, save, medal, objective) {
 export function findChallengeRoute(catalog, save, id, objective) {
   const skill = skillGoals.find(goal => goal.id === id);
   if (skill) return skillRoute(catalog, save, skill, objective);
+  const mission = [...missionMedals, ...muralGoals].find(goal => goal.id === id);
+  if (mission) return findMissionRoute(catalog, save, mission, objective);
   const medal = medalGoals.find(goal => goal.id === id);
   return medal ? medalRoute(catalog, save, medal, objective) : findRoute(catalog, save, id, objective);
 }

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { GAME_SAVE_SIZE, readGameSave } from './game-save.js';
+import { GAME_SAVE_SIZE, readGameSave, editSavePicrites } from './game-save.js';
 import { gameArea } from './game-reference.js';
 import { openingCatalog, openingSave } from './game-planner.js';
 import { findRoute, validateCatalog, validateSave } from './planner.js';
+import { missionStatus } from './mission-status.js';
 
 function checkpoint(picrites = 0, first = -1, second = -1) {
   const buffer = new ArrayBuffer(GAME_SAVE_SIZE);
@@ -68,10 +69,37 @@ test('imported saves drive opening routes and funding estimates', () => {
 });
 
 test('does not interpret malformed and contradictory saves as progress', () => {
-  assert.throws(() => readGameSave(new ArrayBuffer(0)), /all\.dat/);
-  assert.throws(() => readGameSave(new ArrayBuffer(GAME_SAVE_SIZE)), /all\.dat/);
-  assert.throws(() => readGameSave(checkpoint(0, NaN)), /all\.dat/);
+  assert.throws(() => readGameSave(new ArrayBuffer(0)), /decrypted Pokémon Picross save/);
+  assert.throws(() => readGameSave(new ArrayBuffer(GAME_SAVE_SIZE)), /decrypted Pokémon Picross save/);
+  assert.throws(() => readGameSave(checkpoint(0, NaN)), /decrypted Pokémon Picross save/);
   assert.throws(() => readGameSave(checkpoint(0, -1, 756)), /disagree/);
+});
+
+test('Picrite editing exports a copy and leaves the mission mask untouched', () => {
+  const original = checkpoint(9);
+  const stage = gameArea('normal', 1).stages[0];
+  const slot = 7232 + stage.pokemonId;
+  new Uint8Array(original)[slot >> 1] = 3 << (4 * (slot % 2));
+  const copy = editSavePicrites(original, 125);
+  assert.equal(readGameSave(copy).picrites, 125);
+  assert.equal(readGameSave(original).picrites, 9);
+  assert.equal(readGameSave(copy).missionMasks.get('normal:01-01'), 3);
+});
+
+test('each world distinguishes awarded, skipped, and pending missions', () => {
+  const buffer = checkpoint();
+  const view = new DataView(buffer);
+  for (const [world, offset] of [['normal', 0], ['alternate', 1]]) {
+    const [stage, next] = gameArea(world, 4).stages;
+    const slot = 7232 + offset * 306 + stage.pokemonId;
+    view.setUint8(slot >> 1, view.getUint8(slot >> 1) | (1 << (4 * (slot % 2))));
+    view.setFloat32(368 + (offset * 314 + stage.pokemonId) * 4, 3000, true);
+    const progress = readGameSave(buffer);
+    const missions = missionStatus(world, stage, progress, 1);
+    assert.equal(missions.find(mission => mission.bit === 1)?.recorded, 'Completed');
+    assert.ok(missions.some(mission => mission.recorded === 'Skipped'));
+    assert.ok(missionStatus(world, next, progress, 1).every(mission => mission.recorded === 'Pending'));
+  }
 });
 
 test('separate Area 05 branches use their own gate and the five-Picrite training rate', () => {

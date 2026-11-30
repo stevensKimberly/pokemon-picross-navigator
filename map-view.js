@@ -1,6 +1,10 @@
 import { buildPuzzleGraph } from './puzzle-graph.js';
 import { BOARD_COLUMNS, boardPath, trackKey } from './game-board.js';
 
+const typeHues = { Normal: 45, Fire: 17, Water: 210, Electric: 51, Grass: 105, Ice: 176,
+  Fighting: 8, Poison: 280, Ground: 34, Flying: 200, Psychic: 320, Bug: 74, Rock: 39, Ghost: 255,
+  Dragon: 244, Dark: 280, Steel: 206, Fairy: 331 };
+
 export function renderMap(root, catalog, stages, element, puzzleCard, reference = false) {
   const { edges, columns } = buildPuzzleGraph(catalog);
   const board = reference ? catalog.board : undefined;
@@ -60,8 +64,8 @@ export function renderMap(root, catalog, stages, element, puzzleCard, reference 
       if (reference && stage.destination === undefined) {
         icon.classList.add('node-art');
         icon.textContent = '';
-        icon.style.setProperty('--tile-hue', String((stage.pokemonId * 137) % 360));
-        const pattern = ['252', '470', '186', '273'][stage.pokemonId % 4];
+        icon.style.setProperty('--tile-hue', String(typeHues[stage.type] ?? 44));
+        const pattern = ['252', '470', '186', '273'][stage.skill ? stage.skill.skill % 4 : stage.pokemonId % 4];
         for (const [row, value] of [...pattern].entries()) {
           for (let col = 0; col < 3; col++) {
             const tile = element('span');

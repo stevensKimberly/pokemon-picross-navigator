@@ -200,6 +200,7 @@ export function summarizeRoute(catalog, save, steps) {
   let gross = 0, earned = 0, minimum = 0, funds = save.picrites, days = 0;
   let training = save.trainingMinimum;
   const facts = progress(save);
+  const bonus = save.trainingBonus ?? 0;
   for (const step of steps) {
     gross += step.cost;
     minimum = Math.max(minimum, gross - earned);
@@ -208,22 +209,26 @@ export function summarizeRoute(catalog, save, steps) {
       if (funds < step.cost) {
         if (!training) funds = days = null;
         else {
-          const needed = Math.ceil((step.cost - funds) / training);
+          const reward = training + bonus;
+          const needed = Math.ceil((step.cost - funds) / reward);
           days += needed;
-          funds += needed * training;
+          funds += needed * reward;
         }
       }
       if (funds !== null) funds += step.reward - step.cost;
     }
     for (const fact of step.adds) facts.set(fact, true);
     for (const fact of step.removes) facts.set(fact, false);
-    if (catalog.trainingProgressionComplete && training !== null) {
+    if (catalog.baseTrainingRewards && training !== null) {
+      const count = [...facts].filter(([fact, value]) => value && /^Opened Area (?!00$)\d{2}$/.test(fact)).length;
+      training = Math.max(training, catalog.baseTrainingRewards[count] ?? 0);
+    } else if (catalog.trainingProgressionComplete && training !== null) {
       for (const level of catalog.trainingLevels) {
         if (check(level, facts, save.complete).status === 'Feasible') training = Math.max(training, level.minimum);
       }
     }
   }
   return { gross, net: gross - earned, minimum, additional: save.picrites === null ? null : Math.max(0, minimum - save.picrites),
-    puzzles: steps.filter(step => step.kind === 'puzzle').length,
-    actions: steps.filter(step => counted.has(step.kind)).length, days: save.picrites === null ? null : days };
+    puzzles: steps.filter(step => step.kind === 'puzzle').reduce((n, step) => n + (step.repetitions ?? 1), 0),
+    actions: steps.filter(step => counted.has(step.kind)).reduce((n, step) => n + (step.repetitions ?? 1), 0), days: save.picrites === null ? null : days };
 }

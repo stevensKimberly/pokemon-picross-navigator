@@ -94,6 +94,7 @@ for (const [area, gate, destination] of laterGates) {
 export const openingCatalog = {
   ruleset, version: 1, label: 'Pokémon Picross · Normal-world routes', stages, actions, goals,
   trainingProgressionComplete: true,
+  baseTrainingRewards,
   trainingLevels: [1, 5].map(area => ({ id: `base-training-${area}`, label: `Daily Training in ${areaLabel(area)}`,
     ...rule([areaFact(area)]), minimum: baseTrainingRewards[area] })),
 };
@@ -116,7 +117,11 @@ export function openingSave(progress) {
   }
   for (const id of progress.captured) present.push(ownedFact(id));
   return { ruleset, version: 1, complete: true, present, absent: [], picrites: progress.picrites,
+    missionAwards: [...(progress.missionMasks ?? new Map())],
+    recordedStageClears: [...progress.stages].filter(([, status]) => status === 'Cleared').map(([id]) => id),
     trainingMinimum: baseTrainingRewards[confirmedAreas] };
 }
 
 export const newGameSave = openingSave({ openedAreas: new Set([0]), stages: new Map(), captured: new Set(), picrites: 0 });
+
+export const dailyTrainingBonus = level => [0, 1, 1, 1, 2, 2, 2, 3, 3, 3][level - 1] ?? 0;

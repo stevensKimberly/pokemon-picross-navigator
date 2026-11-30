@@ -15,7 +15,6 @@
     <div class="wrap hero">
       <div>
         <h1>Picross Navigator</h1>
-        <p>Find puzzles you can finish in one attempt and plan your next unlock.</p>
       </div>
       <div class="grid-mark" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
     </div>
@@ -27,14 +26,10 @@
           <h2 id="map-title">Puzzle map</h2>
           <p id="map-help">Select a puzzle to inspect its missions and connections.</p>
         </div>
-        <div class="map-mode" role="group" aria-label="Map source">
-          <button type="button" id="progress-map" aria-pressed="false">Progress map</button>
-          <button type="button" id="game-map" aria-pressed="true">Game map</button>
-        </div>
       </div>
-      <p id="map-source" aria-live="polite">Normal world · Area 00</p>
+      <p id="map-source" aria-live="polite">Normal world · All areas</p>
       <p id="game-progress" hidden></p>
-      <div id="reference-controls" hidden>
+      <div id="reference-controls">
         <label for="map-world">World</label>
         <select id="map-world"><option value="normal">Normal world</option><option value="alternate">Alternate world</option></select>
         <button id="world-back" type="button" hidden>← All areas</button>
@@ -48,22 +43,28 @@
     </section>
     <details class="data-panel">
       <summary id="data-title">Progress data</summary>
-      <p>Import an AzaharPlus <code>all.dat</code> to plan from your progress. You can also load a custom catalog and normalized save JSON. Files stay in your browser.</p>
+      <p>Import any decrypted Pokémon Picross save file, regardless of its filename. Files stay in your browser.</p>
       <div class="controls">
-        <label>Game save <input type="file" id="game-save" accept=".dat,application/octet-stream"></label>
-        <label>Rules catalog <input type="file" id="catalog" accept=".json,application/json"></label>
-        <label>Normalized save <input type="file" id="save" accept=".json,application/json"></label>
+        <label>Decrypted game save <input type="file" id="game-save"></label>
+        <label>Available party slots <select id="party-slots"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
+        <label>Groudon mural tiles left <input type="number" id="mural-0" min="0" max="64" step="1" value="64"></label>
+        <label>Kyogre mural tiles left <input type="number" id="mural-1" min="0" max="64" step="1" value="64"></label>
       </div>
+      <button type="button" id="export-save" hidden>Download save with edited Picrites</button>
       <p id="game-save-status" role="status"></p>
       <p id="source" role="status"></p>
     </details>
     <div class="columns">
       <section aria-labelledby="puzzles-title">
         <h2 id="puzzles-title">Puzzle checklist</h2>
-        <p>Tap a stage card to mark it cleared. Your browser saves these marks and uses them alongside your imported progress.</p>
+        <p>Select a stage card to find it on the map. Use Complete to record a clear.</p>
         <p id="manual-count" role="status"></p>
         <div id="unlocks" aria-live="polite" hidden></div>
-        <h3 id="ready-title">Ready for one attempt</h3>
+        <h3>Ready for missions in one attempt</h3>
+        <div id="mission-ready"></div>
+        <h3>Other skipped missions ready to replay</h3>
+        <div id="mission-replay"></div>
+        <h3>Ready for first clear</h3>
         <div id="ready"></div>
         <h3>Other puzzles</h3>
         <div id="other"></div>
@@ -72,8 +73,12 @@
       <section aria-labelledby="route-title">
         <h2 id="route-title">Route planner</h2>
         <p id="route-start" role="status"></p>
-        <p id="route-scope" hidden>Routes use normal-world board connections and cross-checked gates. Medal routes cover the tutorial, areas opened, and Pokémon caught. Estimates exclude special encounters, mission rewards, and training bonuses.</p>
+        <p id="route-scope" hidden>Routes use confirmed progress and modeled game rules. Some special encounters and gates fall outside the model. Mural estimates use all 128 tile awards because individual mural tile assignments are unverified.</p>
         <form id="route-form">
+          <label for="picrite-override">Starting Picrites (optional)</label>
+          <input id="picrite-override" type="number" min="0" max="4294967295" step="1" inputmode="numeric" placeholder="Use saved balance">
+          <label for="training-level">Current Daily Training level</label>
+          <select id="training-level"></select>
           <label for="goal-filter">Filter goals</label>
           <input id="goal-filter" type="search" placeholder="Try Slow Time 15x15 or First Friend" autocomplete="off" aria-controls="goal">
           <p id="goal-count" role="status"></p>

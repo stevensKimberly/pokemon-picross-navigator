@@ -17,7 +17,7 @@ export function applyManualClears(imported, manual) {
     openedAreas.add(Number(area));
     if (Number(area) > 0) captured.add(id);
   }
-  return { stages, times, openedAreas, captured, picrites: imported?.picrites ?? 0 };
+  return { stages, times, openedAreas, captured, missionMasks: imported?.missionMasks ?? new Map(), picrites: imported?.picrites ?? 0 };
 }
 
 export function findRevisits(before, after, marked) {
@@ -28,7 +28,7 @@ export function findRevisits(before, after, marked) {
       for (const stage of gameArea(world, area).stages) {
         const key = `${world}:${stage.code}`;
         if (key === marked || after.stages.get(key) !== 'Cleared') continue;
-        const missions = newMissionOptions(world, stage, before.captured, after.captured);
+        const missions = newMissionOptions(world, stage, before.captured, after.captured, after.missionMasks.get(key) ?? 0);
         if (missions.length) revisits.push({ world, area, stage, missions });
       }
     }

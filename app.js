@@ -1,11 +1,13 @@
-import { evaluate, validateCatalog, validateSave } from './planner.js';
+import { evaluate } from './planner.js';
 import { renderMap } from './map-view.js';
 import { areaLabel, gameArea } from './game-reference.js';
-import { GAME_SAVE_SIZE, readGameSave } from './game-save.js';
-import { openingCatalog, openingSave, newGameSave } from './game-planner.js';
-import { challengeGoals } from './challenge-routes.js';
+import { GAME_SAVE_SIZE, readGameSave, editSavePicrites } from './game-save.js';
+import { openingCatalog, openingSave, dailyTrainingBonus } from './game-planner.js';
+import { challengeGoals, isGoalComplete } from './challenge-routes.js';
 import { renderWorldMap } from './world-map.js';
 import { applyManualClears, findRevisits } from './manual-progress.js';
+import { missionStatus } from './mission-status.js';
+import { gameMaps } from './game-map-data.js';
 
 const $ = id => document.getElementById(id);
 const element = (tag, text) => {
@@ -19,18 +21,16 @@ const list = (items, tag = 'ul') => {
   return node;
 };
 
-let catalog = openingCatalog, save = newGameSave, worker, map;
-let sourceMode = 'game';
-let mapMode = 'game';
+const catalog = openingCatalog;
+let save, worker, map, importedBytes;
 let mapArea = null;
 let worldZoom = 1;
 let gameProgress;
 let effectiveProgress;
 let gameSaveRevision = 0;
 let evaluatedStages = [];
+let firstClearStatus = new Map();
 let routeSteps = [];
-let importRevision = 0;
-const fileRevisions = { catalog: 0, save: 0 };
 let routeGoals = [];
 const manualStorageKey = 'picross-navigator-checked-v1';
 const manualChecks = new Set();
@@ -53,7 +53,6 @@ function readLocalProgress() {
 
 function focusArea(area, focus = false, stage) {
   mapArea = area;
-  mapMode = 'game';
   renderPuzzleMap();
   if (stage) map?.focusNode?.(stage);
   else if (focus) map?.focus();
@@ -101,7 +100,7 @@ function toggleClear(id, label, focus) {
   const box = $('unlocks');
   box.hidden = true;
   let announced = false;
-  if (sourceMode === 'game' && marked) {
+  if (marked) {
     const ready = evaluatedStages.filter(stage => stage.status === 'Feasible' && !readyBefore.has(stage.id)).map(({ id }) => {
       const [area, number] = id.split('-').map(Number);
       return { world: 'normal', area, stage: gameArea('normal', area).stages[number - 1] };
@@ -117,33 +116,55 @@ function toggleClear(id, label, focus) {
   } else map?.focusNode?.(focus);
 }
 
-function checklistEntry(stage) {
+function checklistEntry(stage, world = 'normal') {
+  const [area, number] = stage.id.split('-').map(Number);
+  const localId = world === 'normal' ? stage.id : `${world}:${stage.id}`;
   const row = element('div');
   row.className = 'checklist-entry';
-  const manual = manualChecks.has(JSON.stringify([catalog.ruleset, stage.id]));
+  const manual = manualChecks.has(JSON.stringify([catalog.ruleset, localId]));
   const completed = manual || stage.status === 'Completed';
   row.classList.toggle('manually-checked', completed);
   const button = element('button', `${completed ? '✓ ' : ''}${stage.label}`);
   button.type = 'button';
   button.className = 'clear-card';
-  button.dataset.stage = stage.id;
-  button.setAttribute('aria-label', `${manual ? 'Undo clear for' : completed ? 'Cleared' : 'Mark cleared'} ${stage.label}`);
-  button.disabled = completed && !manual;
-  button.addEventListener('click', () => toggleClear(stage.id, stage.label, 'checklist'));
-  const details = puzzleCard(stage);
-  details.querySelector('summary').textContent = 'Stage details';
-  row.append(button, details);
+  button.dataset.stage = localId;
+  button.setAttribute('aria-label', `View ${stage.label} on the map`);
+  button.addEventListener('click', () => { $('map-world').value = world; focusArea(area, true, String(number)); });
+  row.append(button);
+  if (manual || !completed) {
+    const clear = element('button', manual ? 'Undo' : 'Complete');
+    clear.type = 'button';
+    clear.className = 'complete-action secondary-button';
+    clear.setAttribute('aria-label', `${manual ? 'Undo completion of' : 'Complete'} ${stage.label}`);
+    clear.addEventListener('click', () => toggleClear(localId, stage.label, 'checklist'));
+    row.append(clear);
+  }
   return row;
 }
 
-function appendMissions(card, stage) {
+function getMissions(world, stage) {
+  return missionStatus(world, stage, effectiveProgress, Number($('party-slots').value),
+    world === 'normal' ? firstClearStatus.get(stage.code) : undefined);
+}
+
+function appendMissions(card, stage, world) {
   card.append(element('h3', 'Stage missions'));
-  card.append(stage.requirements.length ? list(stage.requirements) : element('p', 'No missions recorded for this stage.'));
+  const missions = getMissions(world, stage);
+  if (!missions.length) { card.append(element('p', 'This stage has no missions.')); return; }
+  const items = element('ul');
+  for (const { label, recorded, current, reason } of missions) {
+    const item = element('li', label);
+    const badge = element('span', `${recorded} · ${current} now`);
+    badge.className = `mission-badge mission-${current.toLowerCase()}`;
+    item.append(badge);
+    if (reason) item.append(element('small', reason));
+    items.append(item);
+  }
+  card.append(items);
 }
 
 function drawRoute() {
-  if (mapMode === 'progress') map?.showRoute(routeSteps);
-  else if (sourceMode === 'game' && $('map-world').value === 'normal') {
+  if ($('map-world').value === 'normal') {
     const area = mapArea;
     if (area === null) { map?.showRoute(routeSteps); return; }
     const prefix = `${String(area).padStart(2, '0')}-`;
@@ -164,52 +185,22 @@ function clearRoute() {
   map?.showRoute([]);
 }
 
-function puzzleCard(stage) {
-  const card = element('details');
-  card.append(element('summary', `${stage.label} · ${stage.status}`));
-  card.append(element('p', `${sourceMode === 'game' ? 'First clear' : 'All missions in one attempt'}: ${stage.simultaneous.status}`));
-  if (stage.reasons.length) card.append(list(stage.reasons));
-  const missions = element('ul');
-  for (const mission of stage.missions) {
-    const history = mission.historical === true ? 'Completed' : mission.historical === false ? 'Incomplete' : 'Unknown';
-    const row = element('li', `${mission.label} · History: ${history} · Now: ${mission.status}`);
-    if (mission.reasons.length) row.append(list(mission.reasons));
-    missions.append(row);
-  }
-  card.append(missions);
-  if (sourceMode === 'game') {
-    const [area, number] = stage.id.split('-').map(Number);
-    card.addEventListener('toggle', () => {
-      const details = gameArea('normal', area).stages[number - 1];
-      appendMissions(card, details);
-    }, { once: true });
-  }
-  return card;
-}
-
 function renderPuzzleMap() {
-  const reference = mapMode === 'game';
   const area = mapArea;
   const world = $('map-world').value;
-  const game = reference && area !== null ? gameArea(world, area, effectiveProgress) : undefined;
-  const matching = catalog && save && catalog.ruleset === save.ruleset;
-  $('progress-map').setAttribute('aria-pressed', String(!reference));
-  $('game-map').setAttribute('aria-pressed', String(reference));
-  $('reference-controls').hidden = !reference;
-  $('world-back').hidden = !reference || area === null;
-  $('world-zoom').hidden = !reference || area !== null;
-  $('game-progress').hidden = !reference || !gameProgress;
+  const game = area !== null ? gameArea(world, area, effectiveProgress) : undefined;
+  $('world-back').hidden = area === null;
+  $('world-zoom').hidden = area !== null;
+  $('game-progress').hidden = !gameProgress;
   $('game-progress').textContent = gameProgress ? `Imported balance: ${gameProgress.picrites} Picrites. ${[...gameProgress.times.values()].filter(time => time !== null).length} recorded clears across both worlds.` : '';
-  $('map-help').textContent = reference ? (area === null ? 'Follow the trails and tap an area to zoom in.' : 'Tap a puzzle to see its missions and mark it cleared.') :
-    'Select a puzzle to inspect its missions and connections.';
-  $('map-source').textContent = game?.label ?? (reference ? `${world === 'normal' ? 'Normal world' : 'Alternate world'} · All areas` : matching ? catalog.label : '');
+  $('map-help').textContent = area === null ? 'Scroll sideways along the trail and pick an area to zoom in.' : 'Select a puzzle to see its missions and progress.';
+  $('map-source').textContent = game?.label ?? `${world === 'normal' ? 'Normal world' : 'Alternate world'} · All areas`;
   map?.dispose();
-  if (reference && area === null) {
+  if (area === null) {
     map = renderWorldMap($('map-content'), world, effectiveProgress, element, focusArea, worldZoom);
     drawRoute();
     return;
   }
-  const stages = reference ? game.stages : evaluatedStages;
   const referenceCard = stage => {
     const card = element('details');
     card.append(element('summary', stage.label));
@@ -217,17 +208,17 @@ function renderPuzzleMap() {
       card.append(element('p', stage.mapStatus));
       card.append(element('p', `Puzzle size: ${stage.width} × ${stage.height}`));
       if (stage.skill) card.append(element('p', `${stage.skill.name} · supports ${stage.skill.width} × ${stage.skill.height}`));
-      appendMissions(card, stage);
+      appendMissions(card, stage, world);
       if (stage.gameStatus) card.append(element('p', `Stage progress: ${stage.gameStatus}`));
       if (stage.bestTimeFrames != null) {
         const seconds = Math.floor(stage.bestTimeFrames / 30);
         card.append(element('p', `Best time: ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`));
       }
-      if (sourceMode === 'game') {
+      {
         const id = world === 'normal' ? stage.code : `${world}:${stage.code}`;
         const manual = manualChecks.has(JSON.stringify([catalog.ruleset, id]));
         if (manual || stage.gameStatus !== 'Cleared') {
-          const clear = element('button', manual ? 'Undo clear' : 'Mark cleared');
+          const clear = element('button', manual ? 'Undo clear' : 'Complete');
           clear.type = 'button';
           clear.addEventListener('click', () => toggleClear(id, `${stage.label} · ${stage.mapStatus}`, stage.id));
           card.append(clear);
@@ -242,9 +233,9 @@ function renderPuzzleMap() {
       button.addEventListener('click', () => focusArea(stage.destination, true));
       card.append(button);
     }
-    if (sourceMode === 'game' && $('map-world').value === 'normal') {
+    if (world === 'normal') {
       const id = stage.destination === undefined ? `capture-${stage.pokemonId}` : `area-${stage.destination}`;
-      if (catalog.goals.some(goal => goal.id === id)) {
+      if (routeGoals.some(goal => goal.id === id)) {
         const button = element('button', 'Plan route');
         button.type = 'button';
         button.addEventListener('click', () => {
@@ -258,9 +249,7 @@ function renderPuzzleMap() {
     }
     return card;
   };
-  map = stages.length ? renderMap($('map-content'), game ?? catalog, stages, element,
-    reference ? referenceCard : puzzleCard, reference) : undefined;
-  if (!map) $('map-content').replaceChildren(element('p', matching ? 'This catalog lists no puzzles.' : 'Load matching progress data to see the puzzle map.'));
+  map = renderMap($('map-content'), game, game.stages, element, referenceCard, true);
   drawRoute();
 }
 
@@ -281,22 +270,22 @@ $('game-save').addEventListener('change', async () => {
   const status = $('game-save-status');
   status.textContent = 'Reading game save…';
   try {
-    if (file.size !== GAME_SAVE_SIZE) throw new Error(`An extracted all.dat save should be ${GAME_SAVE_SIZE.toLocaleString()} bytes.`);
-    const progress = readGameSave(await file.arrayBuffer());
+    if (file.size !== GAME_SAVE_SIZE) throw new Error(`A supported decrypted save should be ${GAME_SAVE_SIZE.toLocaleString()} bytes.`);
+    const bytes = await file.arrayBuffer();
+    const progress = readGameSave(bytes);
     if (revision !== gameSaveRevision) return;
     gameProgress = progress;
-    importRevision++;
-    $('catalog').value = $('save').value = '';
-    catalog = openingCatalog;
-    sourceMode = 'game';
+    importedBytes = bytes;
+    $('export-save').hidden = false;
+    $('picrite-override').value = '';
+    $('picrite-override').placeholder = String(progress.picrites);
     $('goal-filter').value = '';
-    mapMode = 'game';
     $('map-world').value = 'normal';
     mapArea = null;
     $('unlocks').hidden = true;
     status.textContent = 'Save imported. The map and route planner now use your recorded progress.';
     render();
-    $('game-map').focus();
+    map?.focus();
   } catch (error) {
     if (revision === gameSaveRevision) status.textContent = `Game save could not be loaded. ${error.message}`;
   } finally {
@@ -304,13 +293,28 @@ $('game-save').addEventListener('change', async () => {
   }
 });
 
-for (const [id, mode] of [['progress-map', 'progress'], ['game-map', 'game']]) {
-  $(id).addEventListener('click', () => {
-    if (mapMode === mode) return;
-    mapMode = mode;
-    renderPuzzleMap();
-  });
+for (let level = 1; level <= 10; level++) $('training-level').append(element('option', level));
+$('party-slots').addEventListener('change', () => render('', $('goal').value));
+for (const id of ['mural-0', 'mural-1']) $(id).addEventListener('change', () => render('', $('goal').value));
+
+function routeSave() {
+  const override = $('picrite-override').value;
+  return { ...save, picrites: override === '' ? save.picrites : Number(override),
+    trainingBonus: dailyTrainingBonus(Number($('training-level').value)) };
 }
+
+$('export-save').addEventListener('click', () => {
+  if (!importedBytes || !$('picrite-override').reportValidity()) return;
+  const bytes = editSavePicrites(importedBytes, routeSave().picrites);
+  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
+  const link = element('a');
+  link.href = url;
+  link.download = 'picross-edited.dat';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+});
 
 const searchText = value => value.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '')
   .replace(/(\d)\s*[x×]\s*(\d)/g, '$1x$2').replace(/[^a-z0-9]+/g, ' ').trim();
@@ -321,7 +325,7 @@ function renderGoals(preferred = $('goal').value) {
     const terms = searchText(`${goal.label} ${goal.kind}`);
     return words.every(word => terms.includes(word));
   });
-  const placeholder = element('option', goals.length ? 'Select a goal' : routeGoals.length ? 'No matching goals' : 'Load progress data');
+  const placeholder = element('option', goals.length ? 'Select a goal' : routeGoals.length ? 'No matching goals' : 'No unfinished supported goals');
   placeholder.value = '';
   $('goal').replaceChildren(placeholder);
   const groups = new Map();
@@ -345,71 +349,54 @@ function renderGoals(preferred = $('goal').value) {
 function render(message = '', rememberGoal) {
   clearRoute();
   effectiveProgress = readLocalProgress();
-  if (sourceMode === 'game') save = openingSave(effectiveProgress);
-  const matching = catalog && save && catalog.ruleset === save.ruleset;
-  $('ready-title').textContent = sourceMode === 'game' ? 'Ready for first clear' : 'Ready for one attempt';
-  $('route-scope').hidden = sourceMode !== 'game';
+  save = openingSave(effectiveProgress);
+  save.partySlots = Number($('party-slots').value);
+  save.muralRemaining = Object.fromEntries(['mural-0', 'mural-1'].map(id => [id, $(id).value !== '' && $(id).validity.valid ? Number($(id).value) : 64]));
+  $('route-scope').hidden = false;
   const local = effectiveProgress.stages.size > (gameProgress?.stages.size ?? 0) ||
     [...effectiveProgress.stages].some(([key, value]) => gameProgress?.stages.get(key) !== value);
-  $('route-start').textContent = sourceMode !== 'game' ? '' : gameProgress ?
+  $('route-start').textContent = gameProgress ?
     (local ? 'Starting from your imported save and manual clears.' : 'Starting from your imported save.') :
     (local ? 'Starting from your manual clears.' : 'Starting from a new game. Import a save to use your progress.');
-  $('source').textContent = message || (matching ?
-    `${catalog.label} loaded. Picrites: ${save.picrites ?? 'unknown'}.` :
-    catalog && save ? 'The rules catalog and save use different ruleset IDs.' :
-    catalog ? 'Catalog loaded. Select a matching normalized save.' :
-    save ? 'Save loaded. Select a matching rules catalog.' : '');
+  $('source').textContent = message;
   const ready = [], other = [], completed = [];
-  evaluatedStages = matching ? evaluate(catalog, save) : [];
+  evaluatedStages = evaluate(catalog, save);
+  firstClearStatus = new Map(evaluatedStages.map(stage => [stage.id, stage.status]));
+  const missionsReady = [];
+  const replays = [];
+  for (const [world, areas] of Object.entries(gameMaps)) {
+    for (const area of areas.keys()) {
+      for (const stage of gameArea(world, area, effectiveProgress).stages) {
+        if (!stage.code || !stage.requirements.length) continue;
+        const missions = getMissions(world, stage);
+        const readyAll = missions.some(mission => ['Pending', 'Skipped'].includes(mission.recorded)) &&
+          missions.every(mission => mission.current === 'Feasible');
+        if (readyAll || missions.some(mission => mission.recorded === 'Skipped' && mission.current === 'Feasible')) {
+          (readyAll ? missionsReady : replays).push(checklistEntry({ id: stage.code, label: `${stage.label} · ${stage.mapStatus}${world === 'alternate' ? ' · Alt-World' : ''}`,
+            status: stage.gameStatus === 'Cleared' ? 'Completed' : 'Feasible' }, world));
+        }
+      }
+    }
+  }
   for (const stage of evaluatedStages) {
     const done = stage.status === 'Completed' || manualChecks.has(JSON.stringify([catalog.ruleset, stage.id]));
     (done ? completed : stage.status === 'Feasible' ? ready : other).push(checklistEntry(stage));
   }
+  const confirmed = new Set(save.present);
+  const goals = catalog.goals.filter(goal => !isGoalComplete(goal, save, confirmed));
+  goals.sort((a, b) => a.kind === 'Pokémon' && b.kind === 'Pokémon' ? a.label.localeCompare(b.label, 'en') : a.kind.localeCompare(b.kind, 'en'));
+  routeGoals = [...goals, ...challengeGoals.filter(goal => !isGoalComplete(goal, save, confirmed))];
+  const preferred = goals.find(goal => goal.kind === 'Area')?.id;
+  renderGoals(rememberGoal || preferred);
   renderPuzzleMap();
-  const empty = matching ? 'No puzzles in this list.' : 'Load matching progress data to see puzzles.';
+  const empty = 'No puzzles in this list.';
+  $('mission-ready').replaceChildren(...(missionsReady.length ? missionsReady : [element('p', 'No confirmed one-attempt missions are ready.') ]));
+  $('mission-replay').replaceChildren(...(replays.length ? replays : [element('p', 'No additional skipped missions are ready.') ]));
   $('ready').replaceChildren(...(ready.length ? ready : [element('p', empty)]));
   $('other').replaceChildren(...(other.length ? other : [element('p', empty)]));
   $('completed').replaceChildren(...(completed.length ? completed : [element('p', empty)]));
   $('completed-title').textContent = `Cleared stages (${completed.length})`;
   showManualCount();
-  const goals = matching ? catalog.goals : [];
-  routeGoals = sourceMode === 'game' && matching ? [...goals, ...challengeGoals] : goals;
-  let preferred;
-  if (sourceMode === 'game' && goals.length) {
-    const present = new Set(save.present);
-    const pending = goals.filter(goal => goal.requires.some(fact => !present.has(fact)));
-    preferred = (pending.find(goal => goal.kind === 'Area') ?? pending[0] ?? goals[0]).id;
-  }
-  renderGoals(rememberGoal || preferred);
-}
-
-for (const [id, validate] of [['catalog', validateCatalog], ['save', validateSave]]) {
-  $(id).addEventListener('change', async () => {
-    const file = $(id).files[0];
-    if (!file) return;
-    if (sourceMode !== 'custom') {
-      catalog = save = undefined;
-      sourceMode = 'custom';
-      $('goal-filter').value = '';
-      $('unlocks').hidden = true;
-    }
-    const revision = ++fileRevisions[id];
-    const epoch = importRevision;
-    const current = () => epoch === importRevision && revision === fileRevisions[id];
-    if (id === 'catalog') catalog = undefined;
-    else save = undefined;
-    render(`Reading ${id}…`);
-    try {
-      if (file.size > 8 * 1024 * 1024) throw new Error('JSON files must be 8 MiB or smaller.');
-      const value = validate(JSON.parse(await file.text()));
-      if (!current()) return;
-      if (id === 'catalog') catalog = value;
-      else save = value;
-      render();
-    } catch (error) {
-      if (current()) render(`${id === 'save' ? 'Save' : 'Catalog'} could not be loaded. ${error instanceof SyntaxError ? 'Choose a valid JSON file.' : error.message}`);
-    }
-  });
 }
 
 function showRoute(result) {
@@ -417,16 +404,17 @@ function showRoute(result) {
     $('route-status').textContent = {
       limit: 'Search limit reached before a shortest route could be established.',
       unknown: 'No confirmed route. Some requirements have unknown progress.',
-      unreachable: sourceMode === 'game' ? 'No supported route from this save. A gate or special encounter may be outside the route model.' : 'No route exists in the supplied rules catalog for this progress.',
+      unreachable: 'No supported route from this save. A gate or special encounter may be outside the route model.',
     }[result.status];
     if (result.medal) $('route-result').append(element('p', `${result.medal}: ${result.progress} of ${result.targetCount} confirmed.`));
     return;
   }
-  $('route-status').textContent = result.partial ? 'Partial route. The remaining medal progress needs routes outside the current model.' : result.steps.length ?
-    (sourceMode === 'game' ? 'Route estimate based on the game map and current progress.' : 'Shortest route in the supplied catalog using confirmed progress.') :
+  $('route-status').textContent = result.partial ? 'Partial route. The remaining requirements need routes outside the current model.' : result.steps.length ?
+    'Route estimate based on the game map and current progress.' :
     (result.medal ? 'Medal requirement met in this save. Check the in-game Medal List.' : result.target ? 'A qualifying Pokémon is already captured.' : 'This goal is already complete.');
   if (result.target) $('route-result').append(element('p', `Skill provider: ${result.target}`));
   if (result.medal) $('route-result').append(element('p', `${result.medal}: ${result.progress} of ${result.targetCount} ${result.steps.length ? 'after this route' : 'confirmed'}.`));
+  if (result.mural) $('route-result').append(element('p', `${result.mural}: ${result.progress} of ${result.targetCount} tile awards ${result.steps.length ? 'after this route' : 'confirmed'}.`));
   if (result.limited) $('route-result').append(element('p', 'Some alternatives reached the search limit. This route is the best one found.'));
   routeSteps = result.steps;
   drawRoute();
@@ -437,9 +425,10 @@ function showRoute(result) {
     ['Gross Picrites spent', result.gross], ['Net Picrites spent', result.net],
     ['Minimum starting balance', result.minimum], ['Additional Picrites needed', result.additional],
     ['Puzzle completions', result.puzzles], ['Counted actions', result.actions],
-    ['Estimated Daily Training days for funding', result.days],
+    ['Estimated days to fund this route', result.days],
   ]) values.append(element('dt', label), element('dd', value ?? 'Unknown'));
   $('route-result').append(element('p', balance), values);
+  $('route-result').append(element('p', 'Assumes one successful Daily Training session per day at the minimum reward for your selected level. Puzzle time, recovery, and timed events are outside this estimate.'));
   if (result.steps.length) {
     $('route-result').append(element('h3', 'Steps'), list(result.steps.map(step => {
       const money = [step.cost && `spend ${step.cost}`, step.reward && `earn ${step.reward}`].filter(Boolean);
@@ -451,8 +440,12 @@ function showRoute(result) {
 for (const id of ['goal', 'objective']) $(id).addEventListener('change', clearRoute);
 $('goal-filter').addEventListener('input', () => { clearRoute(); renderGoals(); });
 $('route-reset').addEventListener('click', () => { clearRoute(); $('route-status').textContent = 'Route cleared.'; });
+for (const id of ['picrite-override', 'training-level']) $(id).addEventListener('change', () => {
+  if ((routeSteps.length || worker) && $('goal').value) $('route-form').requestSubmit();
+});
 $('route-form').addEventListener('submit', event => {
   event.preventDefault();
+  if (!$('goal').value) return;
   clearRoute();
   $('route-status').textContent = 'Searching…';
   $('plan').disabled = true;
@@ -473,7 +466,7 @@ $('route-form').addEventListener('submit', event => {
   search.onmessage = ({ data }) => finish(() => showRoute(data));
   search.onerror = () => finish(() => { $('route-status').textContent = 'Route search failed.'; });
   search.onmessageerror = () => finish(() => { $('route-status').textContent = 'The route result could not be read.'; });
-  search.postMessage({ catalog, save, goal: $('goal').value, objective: $('objective').value, game: sourceMode === 'game' });
+  search.postMessage({ catalog, save: routeSave(), goal: $('goal').value, objective: $('objective').value, game: true });
 });
 
 render();
