@@ -20,7 +20,7 @@ The planner uses board connections for ordinary catches and cross-checked gates.
 
 Stage cards jump to the map. Use the separate **Complete** button or **Undo** for browser-local clears. Mission cards show saved history and current readiness independently, and the checklist separates ready one-attempt missions from other replayable skipped missions. Readiness assumes you can solve timed puzzles and wait for skills to recover.
 
-**Filter goals** accepts `Slow Time 15x15`, `First Friend`, `Area 25`, or `mural`. Recorded completed goals are hidden. Medal and mural routes can return partial plans when a dependency is outside the route model. The mural settings let you enter the number of tiles remaining for each mural. Set a mural to zero to hide its goal.
+**Filter goals** accepts `Slow Time 15x15`, `First Friend`, `Area 25`, or `mural`. Choose either mural or both together. The imported save supplies the missing and unsolved tile counts, and routes use the specific missions that award the selected tiles. Completed goals are hidden. Medal and mural routes can return partial plans when a dependency is outside the model. Mega stages appear in both worlds, and the planner includes the Mega Pencil purchase when required. If you already bought the pencil without clearing a Mega stage, record that in **Progress data**.
 
 To edit saved Picrites, import a decrypted save, enter a starting balance, and choose **Download save with edited Picrites**. Keep the original as a backup. The download is a separate copy and only the balance field is edited.
 

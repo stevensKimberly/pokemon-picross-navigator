@@ -1,8 +1,9 @@
 import { evaluate } from './planner.js';
 import { renderMap } from './map-view.js';
-import { areaAccess, areaLabel, gameArea } from './game-reference.js';
+import { areaAccess, areaLabel, gameArea, isMegaStage } from './game-reference.js';
 import { GAME_SAVE_SIZE, readGameSave, editSavePicrites } from './game-save.js';
-import { openingCatalog, openingSave, dailyTrainingBonuses } from './game-planner.js';
+import { openingCatalog, openingSave, megaPencilFact } from './game-planner.js';
+import { dailyTrainingLevelBonuses, dailyTrainingTimeBonus, megaPencilCost } from './game-rules-data.js';
 import { challengeGoals, isGoalComplete } from './challenge-routes.js';
 import { renderWorldMap } from './world-map.js';
 import { applyManualClears, findRevisits } from './manual-progress.js';
@@ -217,6 +218,9 @@ function renderPuzzleMap() {
       if (stage.skill) card.append(element('p', `${stage.skill.name} · supports ${stage.skill.width} × ${stage.skill.height}`));
       appendMissions(card, stage, world);
       if (stage.attemptStatus) card.append(element('p', `Stage progress: ${stage.attemptStatus}`));
+      if (isMegaStage(stage) && !save.present.includes(megaPencilFact)) {
+        card.append(element('p', `Requires the Mega Pencil from Professor Tetra (${megaPencilCost} Picrites).`));
+      }
       if (stage.bestTimeFrames != null) {
         const seconds = Math.floor(stage.bestTimeFrames / 30);
         card.append(element('p', `Best time: ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`));
@@ -285,6 +289,8 @@ $('game-save').addEventListener('change', async () => {
     gameProgress = progress;
     importedBytes = bytes;
     importedName = file.name;
+    $('party-slots').value = String(progress.partySlots);
+    $('mega-pencil-owned').checked = false;
     $('export-save').hidden = false;
     $('picrite-override').value = '';
     $('picrite-override').placeholder = String(progress.picrites);
@@ -308,6 +314,8 @@ $('game-save').addEventListener('change', async () => {
 $('clear-save').addEventListener('click', () => {
   gameSaveRevision++;
   gameProgress = importedBytes = importedName = undefined;
+  $('party-slots').value = '1';
+  $('mega-pencil-owned').checked = false;
   $('game-save').value = '';
   $('game-save-status').textContent = 'Imported save cleared.';
   $('clear-save').disabled = true;
@@ -330,8 +338,8 @@ $('reset-adjustments').addEventListener('click', () => {
   $('route-form').reset();
   $('picrite-override').value = '';
   $('training-payout').value = '0';
-  $('party-slots').value = '1';
-  $('mural-0').value = $('mural-1').value = '64';
+  $('party-slots').value = String(gameProgress?.partySlots ?? 1);
+  $('mega-pencil-owned').checked = false;
   $('map-world').value = 'normal';
   worldZoom = 1;
   $('zoom-value').textContent = '100%';
@@ -349,7 +357,7 @@ $('reset-picrites').addEventListener('click', () => {
   $('picrite-override').focus();
 });
 $('party-slots').addEventListener('change', () => render('', $('goal').value));
-for (const id of ['mural-0', 'mural-1']) $(id).addEventListener('change', () => render('', $('goal').value));
+$('mega-pencil-owned').addEventListener('change', () => render('', $('goal').value));
 
 function routeSave() {
   const override = $('picrite-override').value;
@@ -362,12 +370,13 @@ function renderTrainingPayouts() {
   const selectedBonus = select.value || '0';
   const base = save.trainingMinimum || catalog.baseTrainingRewards[1];
   $('training-label').textContent = save.trainingMinimum ? 'Minimum Daily Training payout' : 'Minimum Daily Training payout once unlocked';
-  select.replaceChildren(...dailyTrainingBonuses.map(bonus => {
+  select.replaceChildren(...[...new Set(dailyTrainingLevelBonuses)].map(bonus => {
     const option = element('option', `${base + bonus} Picrites per day`);
     option.value = String(bonus);
     return option;
   }));
   select.value = selectedBonus;
+  $('training-help').textContent = `The payout combines areas unlocked and one of four bonuses across all ten training levels. Beating the time target can earn ${dailyTrainingTimeBonus} extra Picrites (two minutes at levels 8–10). Funding estimates use the minimum payout.`;
 }
 
 $('export-save').addEventListener('click', () => {
@@ -416,10 +425,10 @@ function renderGoals(preferred = $('goal').value) {
 function render(message = '', rememberGoal) {
   clearRoute();
   effectiveProgress = readLocalProgress();
+  effectiveProgress.megaPencilOwned = $('mega-pencil-owned').checked;
   save = openingSave(effectiveProgress);
   renderTrainingPayouts();
   save.partySlots = Number($('party-slots').value);
-  save.muralRemaining = Object.fromEntries(['mural-0', 'mural-1'].map(id => [id, $(id).value !== '' && $(id).validity.valid ? Number($(id).value) : 64]));
   $('route-scope').hidden = false;
   const local = effectiveProgress.stages.size > (gameProgress?.stages.size ?? 0) ||
     [...effectiveProgress.stages].some(([key, value]) => gameProgress?.stages.get(key) !== value);
@@ -435,20 +444,23 @@ function render(message = '', rememberGoal) {
   for (const [world, areas] of Object.entries(gameMaps)) {
     for (const area of areas.keys()) {
       for (const stage of gameArea(world, area, effectiveProgress).stages) {
-        if (!stage.code || !stage.requirements.length) continue;
+        if (!stage.code) continue;
+        const label = `${stage.label} · ${stage.mapStatus}${world === 'alternate' ? ' · Alt-World' : ''}`;
+        const firstClear = world === 'normal' ? firstClearStatus.get(stage.code) : undefined;
+        const cleared = stage.gameStatus === 'Cleared';
+        const status = cleared ? 'Completed' : firstClear ?? stage.gameStatus;
+        const destination = cleared ? completed : status === 'Feasible' || status === 'Unlocked' ? ready : other;
+        destination.push(checklistEntry({ id: stage.code, label, status }, world));
+        if (!stage.requirements.length) continue;
         const missions = getMissions(world, stage);
         const readyAll = missions.some(mission => ['Pending', 'Skipped'].includes(mission.recorded)) &&
           missions.every(mission => mission.current === 'Feasible');
         if (readyAll || missions.some(mission => mission.recorded === 'Skipped' && mission.current === 'Feasible')) {
-          (readyAll ? missionsReady : replays).push(checklistEntry({ id: stage.code, label: `${stage.label} · ${stage.mapStatus}${world === 'alternate' ? ' · Alt-World' : ''}`,
+          (readyAll ? missionsReady : replays).push(checklistEntry({ id: stage.code, label,
             status: stage.gameStatus === 'Cleared' ? 'Completed' : 'Feasible' }, world));
         }
       }
     }
-  }
-  for (const stage of evaluatedStages) {
-    const done = stage.status === 'Completed' || manualChecks.has(JSON.stringify([catalog.ruleset, stage.id]));
-    (done ? completed : stage.status === 'Feasible' ? ready : other).push(checklistEntry(stage));
   }
   const confirmed = new Set(save.present);
   const goals = catalog.goals.filter(goal => !isGoalComplete(goal, save, confirmed));
@@ -470,27 +482,32 @@ function render(message = '', rememberGoal) {
 }
 
 function showRoute(result) {
+  const reportMedalNeed = () => {
+    if (result.medal) {
+      const missing = Math.max(0, result.targetCount - result.initialProgress);
+      const label = result.remainingLabels[missing === 1 ? 0 : 1];
+      $('route-result').append(element('p', `${result.medal} · ${missing} ${label} remaining.`));
+    }
+  };
   if (result.status !== 'found') {
     $('route-status').textContent = {
       limit: 'Search limit reached before a shortest route could be established.',
       unknown: 'No confirmed route. Some requirements have unknown progress.',
       unreachable: 'No supported route from this save. A gate or special encounter may be outside the route model.',
     }[result.status];
-    if (result.medal) $('route-result').append(element('p', `${result.medal}: ${result.progress} of ${result.targetCount} confirmed.`));
+    reportMedalNeed();
     return;
   }
   $('route-status').textContent = result.partial ? 'Partial route. The remaining requirements need routes outside the current model.' : result.steps.length ?
     'Route estimate based on the game map and current progress.' :
     (result.medal ? 'Medal requirement met in this save. Check the in-game Medal List.' : result.target ? 'A qualifying Pokémon is already captured.' : 'This goal is already complete.');
   if (result.target) $('route-result').append(element('p', `Skill provider: ${result.target}`));
-  if (result.medal) $('route-result').append(element('p', `${result.medal}: ${Math.min(result.progress, result.targetCount)} of ${result.targetCount} ${result.steps.length ? 'after this route' : 'confirmed'}.`));
-  if (result.mural) {
-    const [minimum, maximum] = result.muralMissing;
-    const missing = minimum === maximum ? minimum : `${minimum}–${maximum}`;
-    $('route-result').append(element('p', `Number of tiles missing from ${result.mural}: ${missing} of 64.`),
-      element('p', `Total mural tiles after this route: ${result.progress} of ${result.targetCount}.`));
-    if (minimum !== maximum) $('route-result').append(element('p', 'The available data gives a range for this mural. The total includes both murals.'));
+  reportMedalNeed();
+  for (const { name, missing, unsolved } of result.muralNeeds ?? []) {
+    if (!unsolved) continue;
+    $('route-result').append(element('p', `${name} · ${missing} of 64 tiles missing · ${unsolved} tile puzzles left to solve.`));
   }
+  for (const dependency of result.dependencies ?? []) $('route-result').append(element('p', dependency));
   if (result.limited) $('route-result').append(element('p', 'Some alternatives reached the search limit. This route is the best one found.'));
   routeSteps = result.steps;
   drawRoute();

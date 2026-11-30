@@ -5,6 +5,7 @@ import { stageData } from './game-stage-data.js';
 import { encounterSkill, encounterType, missionRequirements } from './game-challenges.js';
 
 export const areaLabel = area => `Area ${String(area).padStart(2, '0')}`;
+export const isMegaStage = stage => stage.pokemonName?.startsWith('Mega ') ?? false;
 export const areaAccess = (area, progress) => ({
   gameStatus: progress ? (progress.openedAreas.has(area) ? 'Unlocked' : 'Locked') : undefined,
   unlockCost: areaCosts[area],

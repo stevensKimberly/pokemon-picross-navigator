@@ -8,6 +8,9 @@ const PICRITE_BALANCE = 2880;
 const AWARD_NIBBLE = 7232;
 const MISSION_SLOTS = 306;
 const OPENED_AREA_FLAGS = 10788;
+const PARTY_SLOTS_OFFSET = 10784;
+const MURAL_OFFSET = 14376;
+const MURAL_SIZE = 64;
 export const stageCode = (area, stage) => `${String(area).padStart(2, '0')}-${String(stage).padStart(2, '0')}`;
 
 export function readGameSave(buffer) {
@@ -53,7 +56,14 @@ export function readGameSave(buffer) {
     if (!cleared) stages.set(key, previous ? 'Unlocked' : 'Locked');
     previous = cleared;
   }
-  return { picrites: data.getUint32(PICRITE_BALANCE, true), stages, times, openedAreas, captured, missionMasks, areaUnlocksRecorded: true };
+  const murals = [0, 1].map(index => {
+    const tiles = new Uint8Array(buffer, MURAL_OFFSET + index * MURAL_SIZE, MURAL_SIZE);
+    if (tiles.some(state => state > 2)) throw invalid();
+    return { tiles: [...tiles], missing: tiles.filter(state => state === 0).length, unsolved: tiles.filter(state => state < 2).length };
+  });
+  const slots = data.getUint32(PARTY_SLOTS_OFFSET, true);
+  const partySlots = slots >= 1 && slots <= 5 ? slots : 1;
+  return { picrites: data.getUint32(PICRITE_BALANCE, true), stages, times, openedAreas, captured, missionMasks, murals, partySlots, areaUnlocksRecorded: true };
 }
 
 export function editSavePicrites(buffer, amount) {

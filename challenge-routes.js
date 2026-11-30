@@ -1,7 +1,7 @@
 import { encounterSkill, medalGoals, skillNames, skillSizes } from './game-challenges.js';
 import { pokemonNames } from './pokemon-names.js';
 import { findRoute, summarizeRoute } from './planner.js';
-import { findMissionRoute, missionAwardCount, muralGoals, totalMissionAwards, withMissionRewards } from './mission-routes.js';
+import { findMissionRoute, missionAwardCount, muralGoals, muralNeedsForGoal, totalMissionAwards, withMissionRewards } from './mission-routes.js';
 
 const captureFact = id => `Pokémon ${id} captured`;
 const metrics = ['gross', 'puzzles', 'actions'];
@@ -25,7 +25,7 @@ const medalCount = (save, measure) => measure === 'tutorial' ? Number(save.prese
   save.present.filter(fact => (measure === 'areas' ? /^Opened Area (?!00$)\d{2}$/ : /^Pokémon \d+ captured$/).test(fact)).length;
 
 export function isGoalComplete(goal, save, confirmed = new Set(save.present)) {
-  if (goal.mural) return save.muralRemaining?.[goal.id] === 0;
+  if (goal.murals) return muralNeedsForGoal(save, goal).every(mural => mural.unsolved === 0);
   if (goal.world) return missionAwardCount(save, goal.world) >= goal.target;
   if (goal.measure) return medalCount(save, goal.measure) >= goal.target;
   if (goal.skill !== undefined) return pokemonNames.some((_, id) => {
@@ -77,7 +77,7 @@ function skillRoute(catalog, save, goal, objective) {
     const skill = encounterSkill(id);
     const fact = captureFact(id);
     if (skill?.skill !== goal.skill || skill.width < goal.width || skill.height < goal.height ||
-        (!modeled.has(fact) && !confirmed.has(fact))) return [];
+        (!confirmed.has(fact) && (!modeled.has(fact) || name.startsWith('Mega ')))) return [];
     return [makeGoal(`provider-${id}`, 'Pokémon', `${name} (${skill.width} × ${skill.height})`, [fact])];
   });
   return nearest(catalog, save, candidates, objective, 'captures');
@@ -95,6 +95,8 @@ function advance(save, steps) {
 
 function medalRoute(catalog, save, medal, objective) {
   const tutorial = medal.measure === 'tutorial';
+  const remainingLabels = tutorial ? ['tutorial clear', 'tutorial clears'] :
+    medal.measure === 'areas' ? ['area unlock', 'area unlocks'] : ['Pokémon catch', 'Pokémon catches'];
   const candidates = tutorial ? [makeGoal('tutorial', 'Medal', 'Complete the tutorial', ['Cleared stage 00-05'])] :
     catalog.goals.filter(goal => goal.kind === (medal.measure === 'areas' ? 'Area' : 'Pokémon'));
   const count = state => medalCount(state, medal.measure);
@@ -104,16 +106,16 @@ function medalRoute(catalog, save, medal, objective) {
   while (count(state) < medal.target) {
     const next = nearest(catalog, state, candidates.filter(goal => goal.requires.some(fact => !state.present.includes(fact))), objective, medal.measure);
     if (next.status !== 'found') {
-      if (!steps.length) return { ...next, medal: medal.name, progress: count(state), targetCount: medal.target };
+      if (!steps.length) return { ...next, medal: medal.name, remainingLabels, initialProgress: count(save), targetCount: medal.target };
       return { status: 'found', steps, medal: medal.name, progress: count(state), targetCount: medal.target,
-        partial: true, ...summarizeRoute(catalog, save, steps) };
+        remainingLabels, initialProgress: count(save), partial: true, ...summarizeRoute(catalog, save, steps) };
     }
     steps.push(...next.steps);
     limited ||= next.limited;
     state = advance(state, next.steps);
   }
   return { status: 'found', steps, medal: medal.name, progress: count(state), targetCount: medal.target,
-    limited, ...summarizeRoute(catalog, save, steps) };
+    remainingLabels, initialProgress: count(save), limited, ...summarizeRoute(catalog, save, steps) };
 }
 
 export function findChallengeRoute(catalog, save, id, objective) {

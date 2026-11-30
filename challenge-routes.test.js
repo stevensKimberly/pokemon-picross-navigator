@@ -4,6 +4,8 @@ import { encounterSkill } from './game-challenges.js';
 import { findChallengeRoute } from './challenge-routes.js';
 import { openingCatalog, newGameSave } from './game-planner.js';
 import { gameArea } from './game-reference.js';
+import { muralTileMissions } from './game-mural-data.js';
+import { muralRewards } from './game-challenge-data.js';
 
 test('mission cards decode party, skill and time requirements from the correct world', () => {
   assert.deepEqual(gameArea('normal', 0).stages[0].requirements, []);
@@ -45,4 +47,35 @@ test('mission routes earn feasible awards on a first clear', () => {
   assert.equal(route.steps.at(-1).id, 'clear-01-01');
   assert.equal(route.steps.at(-1).reward, 31);
   assert(!route.steps.some(step => step.label.startsWith('Replay')));
+});
+
+test('the two murals partition mission awards and only Kyogre needs Jolteon’s tile', () => {
+  const masks = Array(muralRewards.length).fill(0);
+  for (const tiles of muralTileMissions) {
+    assert.equal(tiles.length, 64);
+    for (const [id, bit] of tiles) {
+      assert.equal(masks[id] & bit, 0);
+      masks[id] |= bit;
+    }
+  }
+  assert.deepEqual(masks, muralRewards);
+  const tiles = muralTileMissions.map(group => group.map(([id]) => id === 46 ? 0 : 2));
+  const state = { ...newGameSave, present: ['Pokémon 47 captured', 'Cleared stage 20-07'], murals:
+    tiles.map(group => ({ tiles: group, missing: group.filter(tile => tile === 0).length, unsolved: group.filter(tile => tile < 2).length })) };
+  for (const [goal, needsJolteon] of [['mural-0', false], ['mural-1', true], ['mural-both', true]]) {
+    const route = findChallengeRoute(openingCatalog, state, goal, 'actions');
+    assert.equal(route.partial, false);
+    assert.equal(route.steps.some(step => step.stage === '20-07'), needsJolteon);
+    assert.equal(route.steps.some(step => step.id === 'solve-mural-1'), needsJolteon);
+  }
+});
+
+test('a Mega capture includes the one-time pencil purchase when required', () => {
+  const state = { ...newGameSave, present: ['Opened Area 05', 'Cleared stage 05-01'] };
+  const route = findChallengeRoute(openingCatalog, state, 'capture-147', 'gross');
+  assert.deepEqual(route.steps.map(step => step.id), ['buy-mega-pencil', 'clear-05-02']);
+  assert.equal(route.gross, 500);
+  state.present.push('Mega Pencil owned');
+  const owned = findChallengeRoute(openingCatalog, state, 'capture-147', 'gross');
+  assert.deepEqual(owned.steps.map(step => step.id), ['clear-05-02']);
 });

@@ -87,6 +87,18 @@ test('Picrite editing exports a copy and leaves the mission mask untouched', () 
   assert.equal(readGameSave(copy).missionMasks.get('normal:01-01'), 3);
 });
 
+test('a mural distinguishes missing, unlocked, and solved tiles', () => {
+  const buffer = checkpoint();
+  const view = new DataView(buffer);
+  view.setUint8(14376, 1);
+  view.setUint8(14377, 2);
+  view.setUint8(14440, 2);
+  const { murals } = readGameSave(buffer);
+  assert.deepEqual(murals.map(({ missing, unsolved }) => [missing, unsolved]), [[62, 63], [63, 63]]);
+  view.setUint8(14440, 3);
+  assert.throws(() => readGameSave(buffer), /decrypted Pokémon Picross save/);
+});
+
 test('each world distinguishes awarded, skipped, and pending missions', () => {
   const buffer = checkpoint();
   const view = new DataView(buffer);

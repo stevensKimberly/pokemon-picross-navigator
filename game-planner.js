@@ -1,6 +1,6 @@
-import { gameArea, areaLabel } from './game-reference.js';
+import { gameArea, areaLabel, isMegaStage } from './game-reference.js';
 import { stageCode } from './game-save.js';
-import { areaCosts, baseTrainingRewards, openingClearGifts } from './game-rules-data.js';
+import { areaCosts, baseTrainingRewards, openingClearGifts, megaPencilCost } from './game-rules-data.js';
 import { gameMaps } from './game-map-data.js';
 import { rareEncounters } from './game-stage-data.js';
 
@@ -8,6 +8,7 @@ const ruleset = 'pokemon-picross-opening';
 const clearFact = (area, stage) => `Cleared stage ${stageCode(area, stage)}`;
 const areaFact = area => `Opened ${areaLabel(area)}`;
 const ownedFact = id => `Pokémon ${id} captured`;
+export const megaPencilFact = 'Mega Pencil owned';
 // Each prerequisite and gate is a normal-world Spot connection checked against
 // the published area requirements. Special encounters stay out of the model.
 const opening = [
@@ -91,6 +92,19 @@ for (const [area, gate, destination] of laterGates) {
   if (stages.some(stage => stage.id === stageCode(area, gate))) addGate(area, gate, destination);
 }
 
+actions.push({ id: 'buy-mega-pencil', label: 'Buy the Mega Pencil from Professor Tetra', kind: 'upgrade',
+  ...rule([areaFact(5)], [megaPencilFact]), cost: megaPencilCost, reward: 0, adds: [megaPencilFact], removes: [] });
+for (const [area, { links }] of gameMaps.normal.entries()) {
+  const { stages: board } = gameArea('normal', area);
+  for (const encounter of board.filter(isMegaStage)) {
+    const n = Number(encounter.id);
+    const species = encounter.pokemonName.replace(/^Mega /, '').replace(/ [XY]$/, '');
+    const base = board.find(stage => stage.pokemonName === species && links.some(link =>
+      link.includes(n) && link.includes(Number(stage.id))));
+    if (base) addStage(area, n, encounter, [[clearFact(area, Number(base.id)), megaPencilFact]], 0);
+  }
+}
+
 export const openingCatalog = {
   ruleset, version: 1, label: 'Pokémon Picross · Normal-world routes', stages, actions, goals,
   trainingProgressionComplete: true,
@@ -116,12 +130,14 @@ export function openingSave(progress) {
     }
   }
   for (const id of progress.captured) present.push(ownedFact(id));
+  if (progress.megaPencilOwned || pokemonMegaIds.some(id => progress.captured.has(id))) present.push(megaPencilFact);
   return { ruleset, version: 1, complete: true, present, absent: [], picrites: progress.picrites,
     missionAwards: [...(progress.missionMasks ?? new Map())],
+    murals: progress.murals ?? [{ missing: 64, unsolved: 64 }, { missing: 64, unsolved: 64 }],
+    alternateUnlocked: [...progress.stages].some(([key, status]) => key.startsWith('alternate:') && status === 'Cleared'),
     recordedStageClears: [...progress.stages].filter(([, status]) => status === 'Cleared').map(([id]) => id),
     trainingMinimum: baseTrainingRewards[confirmedAreas] };
 }
 
+const pokemonMegaIds = gameMaps.normal.flatMap((_, area) => gameArea('normal', area).stages.filter(isMegaStage).map(stage => stage.pokemonId));
 export const newGameSave = openingSave({ openedAreas: new Set([0]), stages: new Map(), captured: new Set(), picrites: 0 });
-
-export const dailyTrainingBonuses = [0, 1, 2, 3];

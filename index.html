@@ -47,8 +47,7 @@
       <div class="controls">
         <label>Decrypted game save <input type="file" id="game-save"></label>
         <label>Available party slots <select id="party-slots"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
-        <label>Groudon mural tiles left <input type="number" id="mural-0" min="0" max="64" step="1" value="64"></label>
-        <label>Kyogre mural tiles left <input type="number" id="mural-1" min="0" max="64" step="1" value="64"></label>
+        <label><input type="checkbox" id="mega-pencil-owned"> I own the Mega Pencil</label>
       </div>
       <div class="route-buttons">
         <button type="button" id="clear-save" class="secondary-button" disabled>Clear imported save</button>
@@ -75,13 +74,14 @@
       <section aria-labelledby="route-title">
         <h2 id="route-title">Route planner</h2>
         <p id="route-start" role="status"></p>
-        <p id="route-scope" hidden>Routes use confirmed progress and modeled game rules. Some special encounters and gates fall outside the model. Mural estimates use all 128 tile awards because individual mural tile assignments are unverified.</p>
+        <p id="route-scope" hidden>Routes use confirmed progress and modeled game rules. Some special encounters and gates fall outside the model.</p>
         <form id="route-form">
           <label for="picrite-override">Starting Picrites (optional)</label>
           <input id="picrite-override" type="number" min="0" max="4294967295" step="1" inputmode="numeric" placeholder="Use saved balance">
           <button type="button" id="reset-picrites" class="secondary-button" disabled>Reset starting Picrites</button>
           <label for="training-payout" id="training-label">Daily Training payout</label>
-          <select id="training-payout"></select>
+          <select id="training-payout" aria-describedby="training-help"></select>
+          <p id="training-help"></p>
           <label for="goal-filter">Filter goals</label>
           <input id="goal-filter" type="search" placeholder="Try Slow Time 15x15 or First Friend" autocomplete="off" aria-controls="goal">
           <p id="goal-count" role="status"></p>
