@@ -17,7 +17,7 @@ export function applyManualClears(imported, manual) {
     openedAreas.add(Number(area));
     if (Number(area) > 0) captured.add(id);
   }
-  return { stages, times, openedAreas, captured, missionMasks: imported?.missionMasks ?? new Map(), picrites: imported?.picrites ?? 0 };
+  return { ...imported, stages, times, openedAreas, captured, missionMasks: imported?.missionMasks ?? new Map(), picrites: imported?.picrites ?? 0 };
 }
 
 export function findRevisits(before, after, marked) {

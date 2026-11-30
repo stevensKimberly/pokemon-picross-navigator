@@ -43,14 +43,18 @@
     </section>
     <details class="data-panel">
       <summary id="data-title">Progress data</summary>
-      <p>Import any decrypted Pokémon Picross save file, regardless of its filename. Files stay in your browser.</p>
+      <p>Import any decrypted Pokémon Picross save file. Files stay in your browser.</p>
       <div class="controls">
         <label>Decrypted game save <input type="file" id="game-save"></label>
         <label>Available party slots <select id="party-slots"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
         <label>Groudon mural tiles left <input type="number" id="mural-0" min="0" max="64" step="1" value="64"></label>
         <label>Kyogre mural tiles left <input type="number" id="mural-1" min="0" max="64" step="1" value="64"></label>
       </div>
-      <button type="button" id="export-save" hidden>Download save with edited Picrites</button>
+      <div class="route-buttons">
+        <button type="button" id="clear-save" class="secondary-button" disabled>Clear imported save</button>
+        <button type="button" id="reset-adjustments" class="secondary-button">Reset all adjustments</button>
+        <button type="button" id="export-save" hidden>Download save with edited Picrites</button>
+      </div>
       <p id="game-save-status" role="status"></p>
       <p id="source" role="status"></p>
     </details>
@@ -59,6 +63,7 @@
         <h2 id="puzzles-title">Puzzle checklist</h2>
         <p>Select a stage card to find it on the map. Use Complete to record a clear.</p>
         <p id="manual-count" role="status"></p>
+        <button type="button" id="reset-completed" class="secondary-button" disabled>Reset manually completed puzzles</button>
         <div id="unlocks" aria-live="polite" hidden></div>
         <h3>Ready for missions in one attempt</h3>
         <div id="mission-ready"></div>
@@ -77,6 +82,7 @@
         <form id="route-form">
           <label for="picrite-override">Starting Picrites (optional)</label>
           <input id="picrite-override" type="number" min="0" max="4294967295" step="1" inputmode="numeric" placeholder="Use saved balance">
+          <button type="button" id="reset-picrites" class="secondary-button" disabled>Reset starting Picrites</button>
           <label for="training-level">Current Daily Training level</label>
           <select id="training-level"></select>
           <label for="goal-filter">Filter goals</label>

@@ -1,7 +1,7 @@
 import { encounterSkill, medalGoals, skillNames, skillSizes } from './game-challenges.js';
 import { pokemonNames } from './pokemon-names.js';
 import { findRoute, summarizeRoute } from './planner.js';
-import { findMissionRoute, missionAwardCount, muralGoals, totalMissionAwards } from './mission-routes.js';
+import { findMissionRoute, missionAwardCount, muralGoals, totalMissionAwards, withMissionRewards } from './mission-routes.js';
 
 const captureFact = id => `Pokémon ${id} captured`;
 const metrics = ['gross', 'puzzles', 'actions'];
@@ -118,9 +118,10 @@ function medalRoute(catalog, save, medal, objective) {
 
 export function findChallengeRoute(catalog, save, id, objective) {
   const skill = skillGoals.find(goal => goal.id === id);
-  if (skill) return skillRoute(catalog, save, skill, objective);
+  if (skill) return withMissionRewards(catalog, save, skillRoute(catalog, save, skill, objective));
   const mission = [...missionMedals, ...muralGoals].find(goal => goal.id === id);
   if (mission) return findMissionRoute(catalog, save, mission, objective);
   const medal = medalGoals.find(goal => goal.id === id);
-  return medal ? medalRoute(catalog, save, medal, objective) : findRoute(catalog, save, id, objective);
+  const route = medal ? medalRoute(catalog, save, medal, objective) : findRoute(catalog, save, id, objective);
+  return withMissionRewards(catalog, save, route);
 }

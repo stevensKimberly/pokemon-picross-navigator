@@ -20,12 +20,14 @@ export function gameArea(world, area, progress) {
     const gameStatus = progress?.stages.get(`${world}:${code}`) ?? (progress ? 'Unknown' : undefined);
     const title = (world === 'normal' && tutorialNames[code]) || 'Tutorial puzzle';
     const timeGoal = world === 'normal' ? normalTime : alternateTime;
-    return { ...stage(i + 1, `Stage ${code}`, pokemonName ?? title), code, gameStatus, pokemonName, pokemonId: pokemon[i],
+    const attemptStatus = progress ? (gameStatus === 'Cleared' ? 'Cleared' : 'Not attempted') : undefined;
+    return { ...stage(i + 1, `Stage ${code}`, pokemonName ?? title), code, gameStatus, attemptStatus, pokemonName, pokemonId: pokemon[i],
       bestTimeFrames: progress?.times.get(`${world}:${code}`), width, height,
       timeGoal, type: encounterType(pokemon[i]), skill: encounterSkill(pokemon[i]), requirements: missionRequirements(world, pokemon[i], timeGoal) };
   });
   for (const exit of exits) stages.push({ ...stage(`a${exit}`, areaLabel(exit), 'Area marker', exit),
-    unlockCost: areaCosts[exit], gameStatus: progress ? progress.openedAreas.has(exit) ? 'Unlocked' : 'Unknown' : undefined });
+    unlockCost: areaCosts[exit], gameStatus: progress ? progress.openedAreas.has(exit) ? 'Unlocked' :
+      progress.areaUnlocksRecorded && world === 'normal' ? 'Locked' : 'Unknown' : undefined });
   return {
     label: `${world === 'normal' ? 'Normal world' : 'Alternate world'} · ${areaLabel(area)}`,
     stages,

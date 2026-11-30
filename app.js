@@ -22,7 +22,7 @@ const list = (items, tag = 'ul') => {
 };
 
 const catalog = openingCatalog;
-let save, worker, map, importedBytes;
+let save, worker, map, importedBytes, importedName;
 let mapArea = null;
 let worldZoom = 1;
 let gameProgress;
@@ -38,7 +38,9 @@ try {
   const items = JSON.parse(localStorage.getItem(manualStorageKey) ?? '[]');
   if (Array.isArray(items)) for (const item of items) if (typeof item === 'string') manualChecks.add(item);
 } catch { /* The checklist still works in-memory if storage is unavailable. */ }
-const showManualCount = () => { $('manual-count').textContent = manualChecks.size ? `${manualChecks.size} manually checked.` : ''; };
+function saveManualChecks() {
+  try { localStorage.setItem(manualStorageKey, JSON.stringify([...manualChecks])); } catch { /* Keep current session marks. */ }
+}
 
 function readLocalProgress() {
   const keys = [];
@@ -94,7 +96,7 @@ function toggleClear(id, label, focus) {
   const readyBefore = new Set(evaluatedStages.filter(stage => stage.status === 'Feasible').map(stage => stage.id));
   if (marked) manualChecks.add(key);
   else manualChecks.delete(key);
-  try { localStorage.setItem(manualStorageKey, JSON.stringify([...manualChecks])); } catch { /* Keep current session marks. */ }
+  saveManualChecks();
   const selected = $('goal').value;
   render('', selected);
   const box = $('unlocks');
@@ -154,7 +156,7 @@ function appendMissions(card, stage, world) {
   const items = element('ul');
   for (const { label, recorded, current, reason } of missions) {
     const item = element('li', label);
-    const badge = element('span', `${recorded} · ${current} now`);
+    const badge = element('span', stage.attemptStatus === 'Not attempted' ? current : `${recorded} · ${current} now`);
     badge.className = `mission-badge mission-${current.toLowerCase()}`;
     item.append(badge);
     if (reason) item.append(element('small', reason));
@@ -209,7 +211,7 @@ function renderPuzzleMap() {
       card.append(element('p', `Puzzle size: ${stage.width} × ${stage.height}`));
       if (stage.skill) card.append(element('p', `${stage.skill.name} · supports ${stage.skill.width} × ${stage.skill.height}`));
       appendMissions(card, stage, world);
-      if (stage.gameStatus) card.append(element('p', `Stage progress: ${stage.gameStatus}`));
+      if (stage.attemptStatus) card.append(element('p', `Stage progress: ${stage.attemptStatus}`));
       if (stage.bestTimeFrames != null) {
         const seconds = Math.floor(stage.bestTimeFrames / 30);
         card.append(element('p', `Best time: ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`));
@@ -268,6 +270,7 @@ $('game-save').addEventListener('change', async () => {
   if (!file) return;
   const revision = ++gameSaveRevision;
   const status = $('game-save-status');
+  $('clear-save').disabled = false;
   status.textContent = 'Reading game save…';
   try {
     if (file.size !== GAME_SAVE_SIZE) throw new Error(`A supported decrypted save should be ${GAME_SAVE_SIZE.toLocaleString()} bytes.`);
@@ -276,6 +279,7 @@ $('game-save').addEventListener('change', async () => {
     if (revision !== gameSaveRevision) return;
     gameProgress = progress;
     importedBytes = bytes;
+    importedName = file.name;
     $('export-save').hidden = false;
     $('picrite-override').value = '';
     $('picrite-override').placeholder = String(progress.picrites);
@@ -289,11 +293,57 @@ $('game-save').addEventListener('change', async () => {
   } catch (error) {
     if (revision === gameSaveRevision) status.textContent = `Game save could not be loaded. ${error.message}`;
   } finally {
-    if (revision === gameSaveRevision) $('game-save').value = '';
+    if (revision === gameSaveRevision) {
+      $('game-save').value = '';
+      $('clear-save').disabled = !importedBytes;
+    }
   }
 });
 
 for (let level = 1; level <= 10; level++) $('training-level').append(element('option', level));
+$('clear-save').addEventListener('click', () => {
+  gameSaveRevision++;
+  gameProgress = importedBytes = importedName = undefined;
+  $('game-save').value = '';
+  $('game-save-status').textContent = 'Imported save cleared.';
+  $('clear-save').disabled = true;
+  $('export-save').hidden = true;
+  $('picrite-override').placeholder = 'Use starting balance';
+  $('unlocks').hidden = true;
+  render('', $('goal').value);
+  $('game-save').focus();
+});
+$('reset-completed').addEventListener('click', () => {
+  manualChecks.clear();
+  saveManualChecks();
+  $('unlocks').hidden = true;
+  render('', $('goal').value);
+  $('completed-title').focus();
+});
+$('reset-adjustments').addEventListener('click', () => {
+  manualChecks.clear();
+  saveManualChecks();
+  $('route-form').reset();
+  $('picrite-override').value = '';
+  $('training-level').value = '1';
+  $('party-slots').value = '1';
+  $('mural-0').value = $('mural-1').value = '64';
+  $('map-world').value = 'normal';
+  worldZoom = 1;
+  $('zoom-value').textContent = '100%';
+  mapArea = null;
+  $('unlocks').hidden = true;
+  render('All adjustments reset.');
+});
+$('picrite-override').addEventListener('input', () => {
+  $('reset-picrites').disabled = $('picrite-override').value === '';
+});
+$('reset-picrites').addEventListener('click', () => {
+  $('picrite-override').value = '';
+  $('reset-picrites').disabled = true;
+  if (routeSteps.length || worker) $('route-form').requestSubmit();
+  $('picrite-override').focus();
+});
 $('party-slots').addEventListener('change', () => render('', $('goal').value));
 for (const id of ['mural-0', 'mural-1']) $(id).addEventListener('change', () => render('', $('goal').value));
 
@@ -356,7 +406,7 @@ function render(message = '', rememberGoal) {
   const local = effectiveProgress.stages.size > (gameProgress?.stages.size ?? 0) ||
     [...effectiveProgress.stages].some(([key, value]) => gameProgress?.stages.get(key) !== value);
   $('route-start').textContent = gameProgress ?
-    (local ? 'Starting from your imported save and manual clears.' : 'Starting from your imported save.') :
+    `Estimating from ${importedName}${local ? ' and manual clears' : ''}.` :
     (local ? 'Starting from your manual clears.' : 'Starting from a new game. Import a save to use your progress.');
   $('source').textContent = message;
   const ready = [], other = [], completed = [];
@@ -396,7 +446,9 @@ function render(message = '', rememberGoal) {
   $('other').replaceChildren(...(other.length ? other : [element('p', empty)]));
   $('completed').replaceChildren(...(completed.length ? completed : [element('p', empty)]));
   $('completed-title').textContent = `Cleared stages (${completed.length})`;
-  showManualCount();
+  $('manual-count').textContent = manualChecks.size ? `${manualChecks.size} manually checked.` : '';
+  $('reset-completed').disabled = !manualChecks.size;
+  $('reset-picrites').disabled = $('picrite-override').value === '';
 }
 
 function showRoute(result) {
@@ -413,8 +465,14 @@ function showRoute(result) {
     'Route estimate based on the game map and current progress.' :
     (result.medal ? 'Medal requirement met in this save. Check the in-game Medal List.' : result.target ? 'A qualifying Pokémon is already captured.' : 'This goal is already complete.');
   if (result.target) $('route-result').append(element('p', `Skill provider: ${result.target}`));
-  if (result.medal) $('route-result').append(element('p', `${result.medal}: ${result.progress} of ${result.targetCount} ${result.steps.length ? 'after this route' : 'confirmed'}.`));
-  if (result.mural) $('route-result').append(element('p', `${result.mural}: ${result.progress} of ${result.targetCount} tile awards ${result.steps.length ? 'after this route' : 'confirmed'}.`));
+  if (result.medal) $('route-result').append(element('p', `${result.medal}: ${Math.min(result.progress, result.targetCount)} of ${result.targetCount} ${result.steps.length ? 'after this route' : 'confirmed'}.`));
+  if (result.mural) {
+    const [minimum, maximum] = result.muralMissing;
+    const missing = minimum === maximum ? minimum : `${minimum}–${maximum}`;
+    $('route-result').append(element('p', `Number of tiles missing from ${result.mural}: ${missing} of 64.`),
+      element('p', `Total mural tiles after this route: ${result.progress} of ${result.targetCount}.`));
+    if (minimum !== maximum) $('route-result').append(element('p', 'The available data gives a range for this mural. The total includes both murals.'));
+  }
   if (result.limited) $('route-result').append(element('p', 'Some alternatives reached the search limit. This route is the best one found.'));
   routeSteps = result.steps;
   drawRoute();
@@ -431,8 +489,9 @@ function showRoute(result) {
   $('route-result').append(element('p', 'Assumes one successful Daily Training session per day at the minimum reward for your selected level. Puzzle time, recovery, and timed events are outside this estimate.'));
   if (result.steps.length) {
     $('route-result').append(element('h3', 'Steps'), list(result.steps.map(step => {
-      const money = [step.cost && `spend ${step.cost}`, step.reward && `earn ${step.reward}`].filter(Boolean);
-      return money.length ? `${step.label} (${money.join(', ')})` : step.label;
+      const rewards = [step.cost && `spend ${step.cost} Picrites`, step.reward && `earn ${step.reward} Picrites`,
+        step.muralTiles && `earn ${step.muralTiles} mural ${step.muralTiles === 1 ? 'tile' : 'tiles'}`].filter(Boolean);
+      return rewards.length ? `${step.label} (${rewards.join(', ')})` : step.label;
     }), 'ol'));
   }
 }

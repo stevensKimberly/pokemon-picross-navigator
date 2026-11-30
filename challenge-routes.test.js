@@ -37,3 +37,12 @@ test('medal routes plan the requirement and recognize already-confirmed captures
   assert.equal(friend.progress, 1);
   assert.equal(friend.steps.length, 0);
 });
+
+test('mission routes earn feasible awards on a first clear', () => {
+  const route = findChallengeRoute(openingCatalog, newGameSave, 'mission-medal-0', 'puzzles');
+  assert.equal(route.progress, 1);
+  assert.equal(route.puzzles, 6);
+  assert.equal(route.steps.at(-1).id, 'clear-01-01');
+  assert.equal(route.steps.at(-1).reward, 31);
+  assert(!route.steps.some(step => step.label.startsWith('Replay')));
+});

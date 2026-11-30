@@ -2,3 +2,4 @@
 export const areaCosts = [0,0,50,60,70,80,90,100,110,120,130,130,140,120,150,170,160,150,170,160,190,230,210,220,230,250,230,230,230,220,250];
 export const openingClearGifts = [30,30,30,30,30,30];
 export const baseTrainingRewards = [0,4,4,4,4,5,5,5,5,6,6,6,6,7,7,7,7,8,8,8,8,9,9,9,9,10,10,10,10,10,10];
+export const missionPicrites = [1,1,1,3];

@@ -33,7 +33,7 @@ const laterGates = [
 
 function addGate(area, gate, destination) {
   const open = areaFact(destination);
-  actions.push({ id: `enter-${destination}`, label: `Open ${areaLabel(destination)} if needed`,
+  actions.push({ id: `enter-${destination}`, label: `Open ${areaLabel(destination)}`,
     kind: 'unlock', mapFrom: area, mapTo: destination, ...rule([clearFact(area, gate)], [open]),
     cost: areaCosts[destination], reward: 0, adds: [open], removes: [] });
   goals.push({ id: `area-${destination}`, label: `Open ${areaLabel(destination)}`, kind: 'Area', ...rule([open]) });
@@ -110,7 +110,7 @@ export function openingSave(progress) {
   }
   // Areas 01–05 are mandatory ancestors. Later branches may be open independently.
   for (let area = 1; area < gameMaps.normal.length; area++) {
-    if ((area <= 5 && furthest >= area) || progress.openedAreas.has(area)) {
+    if (progress.openedAreas.has(area) || (!progress.areaUnlocksRecorded && area <= 5 && furthest >= area)) {
       present.push(areaFact(area));
       confirmedAreas++;
     }

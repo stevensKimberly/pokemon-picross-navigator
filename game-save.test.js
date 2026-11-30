@@ -39,6 +39,7 @@ test('time tables use encounter IDs in each world and preserve unknown access', 
   const progress = readGameSave(buffer);
   assert.equal(gameArea('normal', 1, progress).stages[0].bestTimeFrames, 6000);
   assert.equal(gameArea('normal', 1, progress).stages[1].gameStatus, 'Unknown');
+  assert.equal(gameArea('normal', 1, progress).stages[1].attemptStatus, 'Not attempted');
   assert.equal(gameArea('alternate', 2, progress).stages[0].bestTimeFrames, 3000);
   assert.deepEqual([...progress.openedAreas], [0, 1, 2]);
   assert.ok(progress.captured.has(113));
@@ -105,6 +106,7 @@ test('each world distinguishes awarded, skipped, and pending missions', () => {
 test('separate Area 05 branches use their own gate and the five-Picrite training rate', () => {
   const buffer = checkpoint(0, 5445, 756);
   const view = new DataView(buffer);
+  view.setUint32(10788, 0b111111, true);
   for (const id of [308, 309, 310, 146]) view.setFloat32(368 + id * 4, 3000, true);
   const save = openingSave(readGameSave(buffer));
   const left = findRoute(openingCatalog, save, 'area-6', 'actions');
@@ -122,13 +124,22 @@ test('separate Area 05 branches use their own gate and the five-Picrite training
 test('a later save can route through Area 25 to the Area 28 gate', () => {
   const buffer = checkpoint(759, 5445, 756);
   const view = new DataView(buffer);
+  view.setUint32(10788, (1 << 23) - 1, true);
   const gate = gameArea('normal', 22).stages[5].pokemonId;
   for (const id of [308, 309, 310, gate]) view.setFloat32(368 + id * 4, 3000, true);
   const save = openingSave(readGameSave(buffer));
   const route = findRoute(openingCatalog, save, 'area-28', 'gross');
   assert.equal(route.status, 'found');
   assert.equal(route.steps[0].id, 'enter-25');
+  assert.equal(route.steps[0].label, 'Open Area 25');
   assert.equal(route.steps.at(-2).stage, '25-11');
   assert.equal(route.steps.at(-1).id, 'enter-28');
+  view.setUint32(10788, view.getUint32(10788, true) | (1 << 25), true);
+  const opened = readGameSave(buffer);
+  assert(opened.openedAreas.has(25));
+  assert.equal(gameArea('normal', 25, opened).stages[0].attemptStatus, 'Not attempted');
+  const alreadyOpened = findRoute(openingCatalog, openingSave(opened), 'area-28', 'gross');
+  assert(!alreadyOpened.steps.some(step => step.id === 'enter-25'));
+  assert.equal(alreadyOpened.gross, route.gross - 250);
   assert.equal(route.gross, 480);
 });

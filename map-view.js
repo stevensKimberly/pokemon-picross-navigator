@@ -80,10 +80,11 @@ export function renderMap(root, catalog, stages, element, puzzleCard, reference 
       marker.className = 'node-route';
       marker.hidden = true;
       button.append(icon, element('strong', stage.label), status, marker);
-      if (stage.gameStatus) {
-        const badge = element('span', stage.gameStatus);
+      const progress = stage.attemptStatus ?? stage.gameStatus;
+      if (progress) {
+        const badge = element('span', progress);
         badge.className = 'node-save-status';
-        badge.dataset.saveStatus = stage.gameStatus.toLowerCase();
+        badge.dataset.saveStatus = progress.toLowerCase();
         button.append(badge);
       }
       button.addEventListener('click', () => select(id));

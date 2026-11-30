@@ -7,6 +7,7 @@ const WORLD_SLOTS = 314;
 const PICRITE_BALANCE = 2880;
 const AWARD_NIBBLE = 7232;
 const MISSION_SLOTS = 306;
+const OPENED_AREA_FLAGS = 10788;
 export const stageCode = (area, stage) => `${String(area).padStart(2, '0')}-${String(stage).padStart(2, '0')}`;
 
 export function readGameSave(buffer) {
@@ -19,6 +20,10 @@ export function readGameSave(buffer) {
   const stages = new Map();
   const times = new Map();
   const openedAreas = new Set([0]);
+  const areaFlags = data.getUint32(OPENED_AREA_FLAGS, true);
+  for (let area = 1; area < gameMaps.normal.length; area++) {
+    if (areaFlags & (1 << area)) openedAreas.add(area);
+  }
   const captured = new Set();
   const missionMasks = new Map();
   for (const [worldIndex, world] of ['normal', 'alternate'].entries()) {
@@ -48,9 +53,7 @@ export function readGameSave(buffer) {
     if (!cleared) stages.set(key, previous ? 'Unlocked' : 'Locked');
     previous = cleared;
   }
-  // A recorded clear proves the area was accessible. Empty time slots do not
-  // distinguish an unopened area from one that has not been played yet.
-  return { picrites: data.getUint32(PICRITE_BALANCE, true), stages, times, openedAreas, captured, missionMasks };
+  return { picrites: data.getUint32(PICRITE_BALANCE, true), stages, times, openedAreas, captured, missionMasks, areaUnlocksRecorded: true };
 }
 
 export function editSavePicrites(buffer, amount) {
