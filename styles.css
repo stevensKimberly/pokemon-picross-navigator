@@ -68,10 +68,11 @@ dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 650; }
 .world-board { position: absolute; inset: 0 auto auto 0; transform-origin: top left; }
 .world-road { position: absolute; border-top: 5px dotted #64836a; transform-origin: top left; }
 .world-road.on-route { border-top: 5px solid #a05b0c; }
-.area-pin { position: absolute; transform: translate(-50%, -50%); background: #fff4cc; color: #244057; border: 2px solid #c39543; border-radius: .65rem; width: 7rem; min-height: 3.4rem; display: grid; justify-items: center; box-shadow: 0 .2rem 0 #b69771; }
+.area-pin { position: absolute; transform: translate(-50%, -50%); background: #fff4cc; color: #244057; border: 2px solid #c39543; border-radius: .65rem; width: 7.5rem; min-height: 3.4rem; padding: .25rem .15rem; line-height: 1.2; display: grid; justify-items: center; box-shadow: 0 .2rem 0 #b69771; }
 .area-pin:nth-of-type(3n + 2) { background: #dcf2ff; border-color: #699ac4; }
 .area-pin:nth-of-type(3n + 3) { background: #fbe2f0; border-color: #bc83a2; }
 .area-pin span { font-size: .75rem; line-height: 1.1; }
+.area-pin .area-access { font-size: .7rem; white-space: nowrap; }
 .area-thumbnail { display: grid; grid-template-columns: repeat(7, .24rem); grid-auto-rows: .2rem; gap: 1px; margin-block: .12rem; }
 .area-thumbnail > span { background: #ffffffa0; }
 .area-thumbnail > .stage-pixel { background: #537aa4; }

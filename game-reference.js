@@ -5,6 +5,10 @@ import { stageData } from './game-stage-data.js';
 import { encounterSkill, encounterType, missionRequirements } from './game-challenges.js';
 
 export const areaLabel = area => `Area ${String(area).padStart(2, '0')}`;
+export const areaAccess = (area, progress) => ({
+  gameStatus: progress ? (progress.openedAreas.has(area) ? 'Unlocked' : 'Locked') : undefined,
+  unlockCost: areaCosts[area],
+});
 const tutorialNames = { '00-01': 'Poké Ball tutorial', '00-02': 'Potion tutorial', '00-03': 'Egg tutorial',
   '00-04': 'Repel tutorial', '00-05': 'Poké Doll tutorial' };
 
@@ -26,8 +30,7 @@ export function gameArea(world, area, progress) {
       timeGoal, type: encounterType(pokemon[i]), skill: encounterSkill(pokemon[i]), requirements: missionRequirements(world, pokemon[i], timeGoal) };
   });
   for (const exit of exits) stages.push({ ...stage(`a${exit}`, areaLabel(exit), 'Area marker', exit),
-    unlockCost: areaCosts[exit], gameStatus: progress ? progress.openedAreas.has(exit) ? 'Unlocked' :
-      progress.areaUnlocksRecorded && world === 'normal' ? 'Locked' : 'Unknown' : undefined });
+    ...areaAccess(exit, progress) });
   return {
     label: `${world === 'normal' ? 'Normal world' : 'Alternate world'} · ${areaLabel(area)}`,
     stages,

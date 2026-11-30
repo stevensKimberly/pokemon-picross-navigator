@@ -1,8 +1,8 @@
 import { evaluate } from './planner.js';
 import { renderMap } from './map-view.js';
-import { areaLabel, gameArea } from './game-reference.js';
+import { areaAccess, areaLabel, gameArea } from './game-reference.js';
 import { GAME_SAVE_SIZE, readGameSave, editSavePicrites } from './game-save.js';
-import { openingCatalog, openingSave, dailyTrainingBonus } from './game-planner.js';
+import { openingCatalog, openingSave, dailyTrainingBonuses } from './game-planner.js';
 import { challengeGoals, isGoalComplete } from './challenge-routes.js';
 import { renderWorldMap } from './world-map.js';
 import { applyManualClears, findRevisits } from './manual-progress.js';
@@ -196,7 +196,12 @@ function renderPuzzleMap() {
   $('game-progress').hidden = !gameProgress;
   $('game-progress').textContent = gameProgress ? `Imported balance: ${gameProgress.picrites} Picrites. ${[...gameProgress.times.values()].filter(time => time !== null).length} recorded clears across both worlds.` : '';
   $('map-help').textContent = area === null ? 'Scroll sideways along the trail and pick an area to zoom in.' : 'Select a puzzle to see its missions and progress.';
-  $('map-source').textContent = game?.label ?? `${world === 'normal' ? 'Normal world' : 'Alternate world'} · All areas`;
+  if (game) {
+    const { gameStatus, unlockCost } = areaAccess(area, effectiveProgress);
+    $('map-source').textContent = `${game.label} · ${gameStatus}${gameStatus === 'Locked' ? ` · ${unlockCost} Picrites to unlock` : ''}`;
+  } else {
+    $('map-source').textContent = `${world === 'normal' ? 'Normal world' : 'Alternate world'} · All areas`;
+  }
   map?.dispose();
   if (area === null) {
     map = renderWorldMap($('map-content'), world, effectiveProgress, element, focusArea, worldZoom);
@@ -228,8 +233,8 @@ function renderPuzzleMap() {
       }
     }
     if (stage.destination !== undefined && stage.destination !== area) {
-      if ($('map-world').value === 'normal') card.append(element('p', `Normal-world unlock price: ${stage.unlockCost} Picrites`));
-      if (stage.gameStatus) card.append(element('p', `Imported access: ${stage.gameStatus}`));
+      card.append(element('p', stage.gameStatus === 'Locked' ? `Locked · ${stage.unlockCost} Picrites to unlock in the Normal world` :
+        stage.gameStatus));
       const button = element('button', `View ${areaLabel(stage.destination)}`);
       button.type = 'button';
       button.addEventListener('click', () => focusArea(stage.destination, true));
@@ -300,7 +305,6 @@ $('game-save').addEventListener('change', async () => {
   }
 });
 
-for (let level = 1; level <= 10; level++) $('training-level').append(element('option', level));
 $('clear-save').addEventListener('click', () => {
   gameSaveRevision++;
   gameProgress = importedBytes = importedName = undefined;
@@ -325,7 +329,7 @@ $('reset-adjustments').addEventListener('click', () => {
   saveManualChecks();
   $('route-form').reset();
   $('picrite-override').value = '';
-  $('training-level').value = '1';
+  $('training-payout').value = '0';
   $('party-slots').value = '1';
   $('mural-0').value = $('mural-1').value = '64';
   $('map-world').value = 'normal';
@@ -350,7 +354,20 @@ for (const id of ['mural-0', 'mural-1']) $(id).addEventListener('change', () => 
 function routeSave() {
   const override = $('picrite-override').value;
   return { ...save, picrites: override === '' ? save.picrites : Number(override),
-    trainingBonus: dailyTrainingBonus(Number($('training-level').value)) };
+    trainingBonus: Number($('training-payout').value) };
+}
+
+function renderTrainingPayouts() {
+  const select = $('training-payout');
+  const selectedBonus = select.value || '0';
+  const base = save.trainingMinimum || catalog.baseTrainingRewards[1];
+  $('training-label').textContent = save.trainingMinimum ? 'Minimum Daily Training payout' : 'Minimum Daily Training payout once unlocked';
+  select.replaceChildren(...dailyTrainingBonuses.map(bonus => {
+    const option = element('option', `${base + bonus} Picrites per day`);
+    option.value = String(bonus);
+    return option;
+  }));
+  select.value = selectedBonus;
 }
 
 $('export-save').addEventListener('click', () => {
@@ -400,6 +417,7 @@ function render(message = '', rememberGoal) {
   clearRoute();
   effectiveProgress = readLocalProgress();
   save = openingSave(effectiveProgress);
+  renderTrainingPayouts();
   save.partySlots = Number($('party-slots').value);
   save.muralRemaining = Object.fromEntries(['mural-0', 'mural-1'].map(id => [id, $(id).value !== '' && $(id).validity.valid ? Number($(id).value) : 64]));
   $('route-scope').hidden = false;
@@ -486,7 +504,7 @@ function showRoute(result) {
     ['Estimated days to fund this route', result.days],
   ]) values.append(element('dt', label), element('dd', value ?? 'Unknown'));
   $('route-result').append(element('p', balance), values);
-  $('route-result').append(element('p', 'Assumes one successful Daily Training session per day at the minimum reward for your selected level. Puzzle time, recovery, and timed events are outside this estimate.'));
+  $('route-result').append(element('p', 'Assumes one successful Daily Training session per day. The estimate starts from your selected payout and accounts for increases along the route.'));
   if (result.steps.length) {
     $('route-result').append(element('h3', 'Steps'), list(result.steps.map(step => {
       const rewards = [step.cost && `spend ${step.cost} Picrites`, step.reward && `earn ${step.reward} Picrites`,
@@ -499,7 +517,7 @@ function showRoute(result) {
 for (const id of ['goal', 'objective']) $(id).addEventListener('change', clearRoute);
 $('goal-filter').addEventListener('input', () => { clearRoute(); renderGoals(); });
 $('route-reset').addEventListener('click', () => { clearRoute(); $('route-status').textContent = 'Route cleared.'; });
-for (const id of ['picrite-override', 'training-level']) $(id).addEventListener('change', () => {
+for (const id of ['picrite-override', 'training-payout']) $(id).addEventListener('change', () => {
   if ((routeSteps.length || worker) && $('goal').value) $('route-form').requestSubmit();
 });
 $('route-form').addEventListener('submit', event => {

@@ -1,5 +1,5 @@
 import { gameMaps } from './game-map-data.js';
-import { areaLabel } from './game-reference.js';
+import { areaAccess, areaLabel } from './game-reference.js';
 
 const stepX = 142, stepY = 79;
 const edgeKey = (from, to) => `${Math.min(from, to)}:${Math.max(from, to)}`;
@@ -65,7 +65,7 @@ export function renderWorldMap(root, world, progress, element, openArea, startin
     pin.type = 'button';
     pin.className = 'area-pin';
     const title = element('strong', areaLabel(area));
-    const count = gameMaps[world][area].puzzles;
+    const { gameStatus, unlockCost } = areaAccess(area, progress);
     const thumbnail = element('span');
     thumbnail.className = 'area-thumbnail';
     thumbnail.setAttribute('aria-hidden', 'true');
@@ -74,8 +74,10 @@ export function renderWorldMap(root, world, progress, element, openArea, startin
       pixel.className = cell === null ? '' : typeof cell === 'number' ? 'stage-pixel' : 'exit-pixel';
       thumbnail.append(pixel);
     }
-    pin.append(title, thumbnail, element('span', `${count} stages`));
-    if (progress.openedAreas.has(area)) pin.classList.add('area-visited');
+    const access = element('span', gameStatus === 'Locked' ? `Locked · ${unlockCost} Picrites` : gameStatus);
+    access.className = 'area-access';
+    pin.append(title, thumbnail, element('span', `${gameMaps[world][area].puzzles} stages`), access);
+    if (gameStatus === 'Unlocked') pin.classList.add('area-visited');
     Object.assign(pin.style, { left: `${x}px`, top: `${y}px` });
     pin.addEventListener('click', () => openArea(area, true));
     board.append(pin);

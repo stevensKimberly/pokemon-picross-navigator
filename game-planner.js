@@ -124,4 +124,4 @@ export function openingSave(progress) {
 
 export const newGameSave = openingSave({ openedAreas: new Set([0]), stages: new Map(), captured: new Set(), picrites: 0 });
 
-export const dailyTrainingBonus = level => [0, 1, 1, 1, 2, 2, 2, 3, 3, 3][level - 1] ?? 0;
+export const dailyTrainingBonuses = [0, 1, 2, 3];

@@ -82,7 +82,8 @@ export function renderMap(root, catalog, stages, element, puzzleCard, reference 
       button.append(icon, element('strong', stage.label), status, marker);
       const progress = stage.attemptStatus ?? stage.gameStatus;
       if (progress) {
-        const badge = element('span', progress);
+        const badge = element('span', stage.destination !== undefined && progress === 'Locked' ?
+          `Locked · ${stage.unlockCost} Picrites` : progress);
         badge.className = 'node-save-status';
         badge.dataset.saveStatus = progress.toLowerCase();
         button.append(badge);

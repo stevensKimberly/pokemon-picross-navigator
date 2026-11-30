@@ -11,7 +11,7 @@
   <script type="module" src="app.js"></script>
 </head>
 <body>
-  <header>
+  <header id="top" tabindex="-1">
     <div class="wrap hero">
       <div>
         <h1>Picross Navigator</h1>
@@ -65,15 +65,12 @@
         <p id="manual-count" role="status"></p>
         <button type="button" id="reset-completed" class="secondary-button" disabled>Reset manually completed puzzles</button>
         <div id="unlocks" aria-live="polite" hidden></div>
-        <h3>Ready for missions in one attempt</h3>
-        <div id="mission-ready"></div>
-        <h3>Other skipped missions ready to replay</h3>
-        <div id="mission-replay"></div>
-        <h3>Ready for first clear</h3>
-        <div id="ready"></div>
-        <h3>Other puzzles</h3>
-        <div id="other"></div>
+        <details open><summary>Ready for missions in one attempt</summary><div id="mission-ready"></div></details>
+        <details open><summary>Other skipped missions ready to replay</summary><div id="mission-replay"></div></details>
+        <details open><summary>Ready for first clear</summary><div id="ready"></div></details>
+        <details><summary>Other puzzles</summary><div id="other"></div></details>
         <details id="completed-list"><summary id="completed-title">Cleared stages</summary><div id="completed"></div></details>
+        <p><a href="#top">Return to top</a></p>
       </section>
       <section aria-labelledby="route-title">
         <h2 id="route-title">Route planner</h2>
@@ -83,8 +80,8 @@
           <label for="picrite-override">Starting Picrites (optional)</label>
           <input id="picrite-override" type="number" min="0" max="4294967295" step="1" inputmode="numeric" placeholder="Use saved balance">
           <button type="button" id="reset-picrites" class="secondary-button" disabled>Reset starting Picrites</button>
-          <label for="training-level">Current Daily Training level</label>
-          <select id="training-level"></select>
+          <label for="training-payout" id="training-label">Daily Training payout</label>
+          <select id="training-payout"></select>
           <label for="goal-filter">Filter goals</label>
           <input id="goal-filter" type="search" placeholder="Try Slow Time 15x15 or First Friend" autocomplete="off" aria-controls="goal">
           <p id="goal-count" role="status"></p>
