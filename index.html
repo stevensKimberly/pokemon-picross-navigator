@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Inspect puzzle mission dependencies and plan routes for Pokémon Picross progress using local data.">
   <meta name="theme-color" content="#e8f5ff">
-  <title>PokePicross Navigator</title>
+  <title>PokéPicross Navigator</title>
   <link rel="icon" href="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7">
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="app.js"></script>
@@ -14,7 +14,7 @@
   <header>
     <div class="wrap hero">
       <div>
-        <h1>PokePicross Navigator</h1>
+        <h1>PokéPicross Navigator</h1>
       </div>
       <div class="grid-mark" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
     </div>
@@ -33,6 +33,7 @@
         <label for="map-world">World</label>
         <select id="map-world"><option value="normal">Normal world</option><option value="alternate">Alternate world</option></select>
         <button id="world-back" type="button" hidden>← All areas</button>
+        <button id="area-unlock" type="button" class="secondary-button" hidden></button>
         <div id="world-zoom" class="world-zoom" role="group" aria-label="World map zoom">
           <button id="zoom-out" type="button" aria-label="Zoom out">−</button>
           <output id="zoom-value" aria-live="polite">100%</output>
@@ -56,13 +57,6 @@
       </div>
       <p id="game-save-status" role="status"></p>
       <p id="source" role="status"></p>
-    </details>
-    <details class="data-panel">
-      <summary>Map artwork</summary>
-      <p>Add local PNG, WebP, or JPEG images. Use filenames like <code>area-05.png</code> and <code>stage-05-02.png</code>. Start the filename with <code>alt-</code> for Alt-World artwork.</p>
-      <label>Artwork files <input id="artwork-files" type="file" accept=".png,.webp,.jpg,.jpeg" multiple></label>
-      <button id="clear-artwork" type="button" class="secondary-button" disabled>Clear artwork</button>
-      <p id="artwork-status" role="status"></p>
     </details>
     <div class="columns">
       <section aria-labelledby="puzzles-title">

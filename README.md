@@ -1,6 +1,6 @@
-# PokePicross Navigator
+# PokéPicross Navigator
 
-PokePicross Navigator checks whether every mission in a puzzle can be completed in one attempt and plans routes to Pokémon, skills for a puzzle size, medals, and murals. It runs as a static site and reads files locally in the browser.
+PokéPicross Navigator checks whether every mission in a puzzle can be completed in one attempt and plans routes to Pokémon, skills for a puzzle size, medals, and murals. It runs as a static site and reads files locally in the browser.
 
 ## Run locally
 
@@ -28,6 +28,6 @@ Stage cards jump to the map. Use the separate **Complete** button or **Undo** fo
 
 To edit saved Picrites, import a decrypted save, enter a starting balance, and choose **Download save with edited Picrites**. Keep the original as a backup. The download is a separate copy and only the balance field is edited.
 
-In **Map artwork**, select local PNG, WebP, or JPEG images named `area-05.png` or `stage-05-02.png`. Prefix a filename with `alt-` for Alt-World artwork. Images are used for the current browser session.
+You can plan routes without a save. Record puzzle clears with **Complete**, and open an area on the map to record its unlock separately. The planner uses those changes to find routes. Enter your current Picrites for funding estimates. A manual clear records the puzzle and its Pokémon. Mission awards and mural solves come from imported progress.
 
 See [Plan coverage](PLAN-STATUS.md), [Development](DEVELOPMENT.md), and [References](REFERENCES.md).

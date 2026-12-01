@@ -14,10 +14,10 @@ export const megaPencilFact = 'Mega Pencil owned';
 const opening = [
   { prerequisites: [0, 1, 2, 3, 4], exits: [[5, 1]] },
   { prerequisites: [0, 1, 2], exits: [[3, 2]] },
-  { prerequisites: [0, 1, 2], exits: [[3, 3]] },
-  { prerequisites: [0, 1, 2], exits: [[3, 4]] },
-  { prerequisites: [0, 1, 2, 3], exits: [[4, 5]] },
-  { prerequisites: [0, null, 1, 3, 3], exits: [[4, 6], [5, 7]] },
+  { prerequisites: [0, 1, 2, 3], exits: [[3, 3]] },
+  { prerequisites: [0, 1, 2, 2, 3], exits: [[3, 4]] },
+  { prerequisites: [0, 1, 2, 3, 4, 2], exits: [[4, 5]] },
+  { prerequisites: [0, null, 1, 3, 3, 1], exits: [[4, 6], [5, 7]] },
 ];
 const rule = (requires = [], forbids = []) => ({ requires, forbids });
 const goals = [];

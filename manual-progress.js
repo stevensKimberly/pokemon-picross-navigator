@@ -8,6 +8,12 @@ export function applyManualClears(imported, manual) {
   const openedAreas = new Set(imported?.openedAreas ?? [0]);
   const captured = new Set(imported?.captured);
   for (const key of manual) {
+    const areaUnlock = /^area:(\d{1,2})$/.exec(key);
+    if (areaUnlock) {
+      const area = Number(areaUnlock[1]);
+      if (gameMaps.normal[area]) openedAreas.add(area);
+      continue;
+    }
     const match = /^(normal|alternate):(\d{2})-(\d{2})$/.exec(key);
     if (!match) continue;
     const [, world, area, stage] = match;
@@ -16,6 +22,10 @@ export function applyManualClears(imported, manual) {
     stages.set(key, 'Cleared');
     openedAreas.add(Number(area));
     if (Number(area) > 0) captured.add(id);
+  }
+  if (!imported?.areaUnlocksRecorded) {
+    const lastRequiredArea = Math.min(5, Math.max(...openedAreas));
+    for (let area = 1; area <= lastRequiredArea; area++) openedAreas.add(area);
   }
   return { ...imported, stages, times, openedAreas, captured, missionMasks: imported?.missionMasks ?? new Map(), picrites: imported?.picrites ?? 0 };
 }

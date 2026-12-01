@@ -36,7 +36,6 @@ let routeSteps = [];
 let routeGoals = [];
 const manualStorageKey = 'picross-navigator-checked-v1';
 const manualChecks = new Set();
-const artworkUrls = new Map();
 try {
   const items = JSON.parse(localStorage.getItem(manualStorageKey) ?? '[]');
   if (Array.isArray(items)) for (const item of items) if (typeof item === 'string') manualChecks.add(item);
@@ -63,9 +62,9 @@ function focusArea(area, focus = false, stage) {
   else if (focus) map?.focus();
 }
 
-function showUnlocks(marked, ready, revisits) {
+function showUnlocks(marked, ready, revisits, heading = 'Stage cleared!') {
   const box = $('unlocks');
-  box.replaceChildren(element('h3', 'Stage cleared!'), element('p', marked));
+  box.replaceChildren(element('h3', heading), element('p', marked));
   for (const [heading, items] of [['Newly ready for a first clear', ready], ['Go back for missions', revisits]]) {
     if (!items.length) continue;
     box.append(element('h4', `${heading} (${items.length})`));
@@ -92,11 +91,20 @@ function showUnlocks(marked, ready, revisits) {
   if (ready.length || revisits.length) box.focus();
 }
 
+const readyStageIds = () => new Set(evaluatedStages.filter(stage => stage.status === 'Feasible').map(stage => stage.id));
+
+function newlyReady(readyBefore) {
+  return evaluatedStages.filter(stage => stage.status === 'Feasible' && !readyBefore.has(stage.id)).map(({ id }) => {
+    const [area, number] = id.split('-').map(Number);
+    return { world: 'normal', area, stage: gameArea('normal', area).stages[number - 1] };
+  });
+}
+
 function toggleClear(id, label, focus) {
   const key = JSON.stringify([catalog.ruleset, id]);
   const marked = !manualChecks.has(key);
   const before = effectiveProgress;
-  const readyBefore = new Set(evaluatedStages.filter(stage => stage.status === 'Feasible').map(stage => stage.id));
+  const readyBefore = readyStageIds();
   if (marked) manualChecks.add(key);
   else manualChecks.delete(key);
   saveManualChecks();
@@ -106,10 +114,7 @@ function toggleClear(id, label, focus) {
   box.hidden = true;
   let announced = false;
   if (marked) {
-    const ready = evaluatedStages.filter(stage => stage.status === 'Feasible' && !readyBefore.has(stage.id)).map(({ id }) => {
-      const [area, number] = id.split('-').map(Number);
-      return { world: 'normal', area, stage: gameArea('normal', area).stages[number - 1] };
-    });
+    const ready = newlyReady(readyBefore);
     const revisits = findRevisits(before, effectiveProgress, id.includes(':') ? id : `normal:${id}`);
     showUnlocks(label, ready, revisits);
     announced = Boolean(ready.length || revisits.length);
@@ -133,7 +138,6 @@ function checklistEntry(stage, world = 'normal') {
   button.type = 'button';
   button.className = 'clear-card';
   button.dataset.stage = localId;
-  addChecklistArtwork(button);
   button.setAttribute('aria-label', `View ${stage.label} on the map`);
   button.addEventListener('click', () => { $('map-world').value = world; focusArea(area, true, String(number)); });
   row.append(button);
@@ -148,61 +152,6 @@ function checklistEntry(stage, world = 'normal') {
   return row;
 }
 
-function artworkImage(key, className, onError) {
-  const url = artworkUrls.get(key);
-  if (!url) return;
-  const img = element('img');
-  img.className = className;
-  img.alt = '';
-  img.loading = 'lazy';
-  img.decoding = 'async';
-  img.addEventListener('error', () => { img.remove(); onError?.(); }, { once: true });
-  img.src = url;
-  return img;
-}
-
-function addChecklistArtwork(button) {
-  button.querySelector('.checklist-art')?.remove();
-  const key = button.dataset.stage.replace(/^(alternate:)?/, (_, alt) => alt ? 'alt-stage-' : 'stage-');
-  const image = artworkImage(key, 'checklist-art');
-  if (image) button.prepend(image);
-}
-
-function refreshArtwork() {
-  renderPuzzleMap();
-  for (const button of $('puzzles-title').parentElement.querySelectorAll('.clear-card')) addChecklistArtwork(button);
-  $('clear-artwork').disabled = !artworkUrls.size;
-}
-
-$('artwork-files').addEventListener('change', event => {
-  const input = event.currentTarget;
-  let accepted = 0;
-  for (const file of input.files) {
-    const match = /^(alt-)?(area|stage)-(\d{2})(?:-(\d{2}))?\.(png|webp|jpe?g)$/i.exec(file.name);
-    if (!match) continue;
-    const [, alt, kind, area, stage] = match;
-    const board = gameMaps[alt ? 'alternate' : 'normal'][Number(area)];
-    if (!board || (kind.toLowerCase() === 'area' ? stage !== undefined : !(Number(stage) >= 1 && Number(stage) <= board.puzzles))) continue;
-    const key = file.name.slice(0, file.name.lastIndexOf('.')).toLowerCase();
-    if (artworkUrls.has(key)) URL.revokeObjectURL(artworkUrls.get(key));
-    artworkUrls.set(key, URL.createObjectURL(file));
-    accepted++;
-  }
-  const skipped = input.files.length - accepted;
-  if (accepted) refreshArtwork();
-  $('artwork-status').textContent = [
-    accepted ? `${artworkUrls.size} artwork ${artworkUrls.size === 1 ? 'file' : 'files'} selected.` : '',
-    skipped ? `${skipped} ${skipped === 1 ? 'file' : 'files'} skipped. Check filenames and image formats.` : '',
-  ].filter(Boolean).join(' ');
-  input.value = '';
-});
-$('clear-artwork').addEventListener('click', () => {
-  for (const url of artworkUrls.values()) URL.revokeObjectURL(url);
-  artworkUrls.clear();
-  refreshArtwork();
-  $('artwork-status').textContent = 'Local artwork cleared.';
-  $('artwork-files').focus();
-});
 
 function getMissions(world, stage) {
   return missionStatus(world, stage, effectiveProgress, Number($('party-slots').value),
@@ -252,6 +201,12 @@ function renderPuzzleMap() {
   const world = $('map-world').value;
   const game = area !== null ? gameArea(world, area, effectiveProgress) : undefined;
   $('world-back').hidden = area === null;
+  const areaButton = $('area-unlock');
+  const markedArea = manualChecks.has(JSON.stringify([catalog.ruleset, `area:${area}`]));
+  areaButton.hidden = !area || world !== 'normal' || (!markedArea && effectiveProgress.openedAreas.has(area));
+  if (!areaButton.hidden) {
+    areaButton.textContent = markedArea ? `Undo ${areaLabel(area)} unlock` : `Mark ${areaLabel(area)} unlocked`;
+  }
   $('world-zoom').hidden = area !== null;
   $('game-progress').hidden = !gameProgress;
   $('game-progress').textContent = gameProgress ? `Imported balance: ${gameProgress.picrites} Picrites. ${[...gameProgress.times.values()].filter(time => time !== null).length} recorded clears across both worlds.` : '';
@@ -263,10 +218,8 @@ function renderPuzzleMap() {
     $('map-source').textContent = `${world === 'normal' ? 'Normal world' : 'Alternate world'} · All areas`;
   }
   map?.dispose();
-  const prefix = world === 'alternate' ? 'alt-' : '';
   if (area === null) {
-    map = renderWorldMap($('map-content'), world, effectiveProgress, element, focusArea, worldZoom,
-      (area, onError) => artworkImage(`${prefix}area-${String(area).padStart(2, '0')}`, 'area-artwork', onError));
+    map = renderWorldMap($('map-content'), world, effectiveProgress, element, focusArea, worldZoom);
     drawRoute();
     return;
   }
@@ -274,8 +227,6 @@ function renderPuzzleMap() {
     const card = element('details');
     card.append(element('summary', stage.label));
     if (stage.destination === undefined) {
-      const image = artworkImage(`${prefix}stage-${stage.code}`, 'inspector-artwork');
-      if (image) card.append(image);
       card.append(element('p', stage.mapStatus));
       card.append(element('p', `Puzzle size: ${stage.width} × ${stage.height}`));
       if (stage.energy) card.append(element('p', `Energy for a clean solve: ${stage.energy}`));
@@ -324,13 +275,25 @@ function renderPuzzleMap() {
     }
     return card;
   };
-  map = renderMap($('map-content'), game, game.stages, element, referenceCard, true,
-    (stage, onError) => artworkImage(`${prefix}stage-${stage.code}`, 'stage-artwork', onError));
+  map = renderMap($('map-content'), game, game.stages, element, referenceCard, true);
   drawRoute();
 }
 
 $('map-world').addEventListener('change', () => focusArea(null));
 $('world-back').addEventListener('click', () => focusArea(null, true));
+$('area-unlock').addEventListener('click', () => {
+  const area = mapArea;
+  const key = JSON.stringify([catalog.ruleset, `area:${area}`]);
+  const readyBefore = readyStageIds();
+  const marked = !manualChecks.delete(key);
+  if (marked) manualChecks.add(key);
+  saveManualChecks();
+  $('unlocks').hidden = true;
+  render('', $('goal').value);
+  const ready = newlyReady(readyBefore);
+  if (marked) showUnlocks(areaLabel(area), ready, [], 'Area unlocked!');
+  if (!marked || !ready.length) ($('area-unlock').hidden ? $('world-back') : $('area-unlock')).focus();
+});
 for (const [id, delta] of [['zoom-out', -.25], ['zoom-in', .25]]) {
   $(id).addEventListener('click', () => {
     worldZoom = Math.min(1.75, Math.max(.5, worldZoom + delta));
@@ -395,7 +358,7 @@ $('clear-save').addEventListener('click', () => {
   $('game-save').focus();
 });
 $('reset-completed').addEventListener('click', () => {
-  manualChecks.clear();
+  for (const key of manualChecks) if (!key.includes('"area:')) manualChecks.delete(key);
   saveManualChecks();
   $('unlocks').hidden = true;
   render('', $('goal').value);
@@ -527,11 +490,13 @@ function render(message = '', rememberGoal) {
   renderEnergySettings();
   save.partySlots = Number($('party-slots').value);
   $('route-scope').hidden = false;
-  const local = effectiveProgress.stages.size > (gameProgress?.stages.size ?? 0) ||
+  const local = [...effectiveProgress.openedAreas].some(area => area > 0 && !gameProgress?.openedAreas.has(area)) ||
     [...effectiveProgress.stages].some(([key, value]) => gameProgress?.stages.get(key) !== value);
   $('route-start').textContent = gameProgress ?
-    `Estimating from ${importedName}${local ? ' and manual clears' : ''}.` :
-    (local ? 'Starting from your manual clears.' : 'Starting from a new game. Import a save to use your progress.');
+    `Estimating from ${importedName}${local ? ' and browser progress' : ''}.` :
+    (local ? 'Using your browser progress. Enter your current Picrites to estimate funding.' :
+      'Starting from a new game. Record clears and area unlocks here, or import a save.');
+  $('picrite-override').placeholder = gameProgress ? String(gameProgress.picrites) : 'Enter current balance';
   $('source').textContent = message;
   const ready = [], other = [], completed = [];
   evaluatedStages = evaluate(catalog, save);
@@ -577,8 +542,9 @@ function render(message = '', rememberGoal) {
     section.scrollTop = top;
   }
   $('completed-title').textContent = `Cleared stages (${completed.length})`;
-  $('manual-count').textContent = manualChecks.size ? `${manualChecks.size} manually checked.` : '';
-  $('reset-completed').disabled = !manualChecks.size;
+  const manualStageCount = [...manualChecks].filter(key => !key.includes('"area:')).length;
+  $('manual-count').textContent = manualStageCount ? `${manualStageCount} manually checked.` : '';
+  $('reset-completed').disabled = !manualStageCount;
   $('reset-picrites').disabled = $('picrite-override').value === '';
 }
 
