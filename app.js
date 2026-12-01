@@ -65,7 +65,7 @@ function focusArea(area, focus = false, stage) {
 function showUnlocks(marked, ready, revisits, heading = 'Stage cleared!') {
   const box = $('unlocks');
   box.replaceChildren(element('h3', heading), element('p', marked));
-  for (const [heading, items] of [['Newly ready for a first clear', ready], ['Go back for missions', revisits]]) {
+  for (const [heading, items] of [['Newly available puzzles', ready], ['Go back for missions', revisits]]) {
     if (!items.length) continue;
     box.append(element('h4', `${heading} (${items.length})`));
     const itemsList = element('ul');
@@ -511,15 +511,16 @@ function render(message = '', rememberGoal) {
         const firstClear = world === 'normal' ? firstClearStatus.get(stage.code) : undefined;
         const cleared = stage.gameStatus === 'Cleared';
         const status = cleared ? 'Completed' : firstClear ?? stage.gameStatus;
-        const destination = cleared ? completed : status === 'Feasible' || status === 'Unlocked' ? ready : other;
-        destination.push(checklistEntry({ id: stage.code, label, status }, world));
-        if (!stage.requirements.length) continue;
-        const missions = getMissions(world, stage);
+        const missions = stage.requirements.length ? getMissions(world, stage) : [];
         const readyAll = missions.some(mission => ['Pending', 'Skipped'].includes(mission.recorded)) &&
           missions.every(mission => mission.current === 'Feasible');
+        if (cleared || !readyAll) {
+          const destination = cleared ? completed : status === 'Feasible' || status === 'Unlocked' ? ready : other;
+          destination.push(checklistEntry({ id: stage.code, label, status }, world));
+        }
         if (readyAll || missions.some(mission => mission.recorded === 'Skipped' && mission.current === 'Feasible')) {
           (readyAll ? missionsReady : replays).push(checklistEntry({ id: stage.code, label,
-            status: stage.gameStatus === 'Cleared' ? 'Completed' : 'Feasible' }, world));
+            status: cleared ? 'Completed' : 'Feasible' }, world));
         }
       }
     }
