@@ -511,11 +511,13 @@ function render(message = '', rememberGoal) {
         const firstClear = world === 'normal' ? firstClearStatus.get(stage.code) : undefined;
         const cleared = stage.gameStatus === 'Cleared';
         const status = cleared ? 'Completed' : firstClear ?? stage.gameStatus;
+        const canFirstClear = status === 'Feasible' || status === 'Unlocked';
         const missions = stage.requirements.length ? getMissions(world, stage) : [];
-        const readyAll = missions.some(mission => ['Pending', 'Skipped'].includes(mission.recorded)) &&
-          missions.every(mission => mission.current === 'Feasible');
+        const readyAll = missions.length === 0 ? canFirstClear :
+          missions.some(mission => ['Pending', 'Skipped'].includes(mission.recorded)) &&
+            missions.every(mission => mission.current === 'Feasible');
         if (cleared || !readyAll) {
-          const destination = cleared ? completed : status === 'Feasible' || status === 'Unlocked' ? ready : other;
+          const destination = cleared ? completed : canFirstClear ? ready : other;
           destination.push(checklistEntry({ id: stage.code, label, status }, world));
         }
         if (readyAll || missions.some(mission => mission.recorded === 'Skipped' && mission.current === 'Feasible')) {
@@ -533,7 +535,7 @@ function render(message = '', rememberGoal) {
   renderGoals(rememberGoal || preferred);
   renderPuzzleMap();
   for (const [id, cards, empty] of [
-    ['mission-ready', missionsReady, 'No confirmed one-attempt missions are ready.'],
+    ['mission-ready', missionsReady, 'No puzzles are ready to finish in one attempt.'],
     ['mission-replay', replays, 'No additional skipped missions are ready.'],
     ['ready', ready], ['other', other], ['completed', completed],
   ]) {
