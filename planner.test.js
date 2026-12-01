@@ -3,6 +3,7 @@ import test from 'node:test';
 import { demoCatalog, demoSave } from './fixtures/planner-fixture.js';
 import { evaluate, findRoute, summarizeRoute, validateCatalog, validateSave } from './planner.js';
 import { maximumEnergyBars } from './energy-estimate.js';
+import { baseTrainingRewards } from './game-rules-data.js';
 
 test('only simultaneous stages with a known incomplete mission are ready', () => {
   const [lantern, ridge, falls] = evaluate(demoCatalog, demoSave);
@@ -92,4 +93,16 @@ test('energy and Daily Training run on the same days and respect purchase order'
   assert.equal(summarizeRoute({}, { ...save, energyCapacity: 0 }, [purchase, ...puzzles]).calendarDays, 3);
   assert.deepEqual([100, 200, 300, 400].map(maximumEnergyBars), [14, 7, 4, 3]);
   assert.equal(summarizeRoute({}, { ...save, energyBars: 20 }, [step(1500)]).calendarDays, 2);
+});
+
+test('both day estimates use area progress, the payout tier and the optional time bonus', () => {
+  const save = { present: ['Opened Area 01', 'Opened Area 02', 'Opened Area 03', 'Opened Area 04'],
+    absent: [], complete: true, picrites: 0, trainingMinimum: 4, trainingBonus: 3, energyCapacity: 200 };
+  const steps = [
+    { cost: 9, reward: 0, adds: ['Opened Area 05'], removes: [] },
+    { cost: 10, reward: 0, adds: [], removes: [] },
+  ];
+  const standard = summarizeRoute({ baseTrainingRewards }, save, steps);
+  const timed = summarizeRoute({ baseTrainingRewards }, { ...save, trainingTimeBonus: 2 }, steps);
+  assert.deepEqual([standard.days, standard.calendarDays, timed.days, timed.calendarDays], [3, 3, 2, 2]);
 });

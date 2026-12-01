@@ -108,6 +108,32 @@ export function withMissionRewards(catalog, save, route) {
   return { ...route, steps, ...summarizeRoute(catalog, save, steps) };
 }
 
+export function projectMuralAwards(save, actions) {
+  const facts = new Set(save.present);
+  const awards = new Map(save.missionAwards);
+  const preferred = new Map();
+  muralTileMissions.forEach((entries, mural) => entries.forEach(([id, bit], tile) => {
+    if (!save.murals?.[mural]?.tiles?.[tile]) preferred.set(id, (preferred.get(id) ?? 0) | bit);
+  }));
+  const steps = actions.map(action => recordAction(action, facts, awards, save.partySlots ?? 1, preferred));
+  const murals = muralTileMissions.map((entries, mural) => {
+    const tiles = entries.map(([id, bit], tile) => {
+      const current = save.murals?.[mural]?.tiles?.[tile] ?? 0;
+      const stage = normalStagesByEncounter.get(id);
+      return current || Number(Boolean((awards.get(`normal:${stage.code}`) ?? 0) & bit));
+    });
+    return { tiles, missing: tiles.filter(state => !state).length, unsolved: tiles.filter(state => state !== 2).length };
+  });
+  return { steps, progress: { ...save, present: [...facts], missionAwards: [...awards], murals } };
+}
+
+export function canEarnMuralAwards(step, awards, facts, slots) {
+  const stage = normalStages.get(step.stage);
+  if (!stage) return true;
+  const missing = (muralRewards[stage.pokemonId] ?? 0) & ~(awards.get(`normal:${stage.code}`) ?? 0);
+  return !missing || (possibleAwards('normal', stage, facts, slots, 0, missing) & missing) === missing;
+}
+
 export function findMissionRoute(catalog, save, goal, objective) {
   const world = goal.world ?? 'normal';
   const muralNeeds = goal.murals && muralNeedsForGoal(save, goal);

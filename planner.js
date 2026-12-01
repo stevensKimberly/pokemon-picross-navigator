@@ -284,20 +284,20 @@ export function summarizeRoute(catalog, save, steps) {
   let gross = 0, earned = 0, minimum = 0, funds = save.picrites, days = 0;
   let training = save.trainingMinimum;
   const facts = progress(save);
-  const bonus = save.trainingBonus ?? 0;
+  const bonus = (save.trainingBonus ?? 0) + (save.trainingTimeBonus ?? 0);
   const schedule = energySchedule(save);
   let energy = 0;
   for (const step of steps) {
-    schedule?.take(step, training);
+    const reward = training ? training + bonus : 0;
+    schedule?.take(step, reward);
     energy += (step.energy ?? 0) * (step.repetitions ?? 1);
     gross += step.cost;
     minimum = Math.max(minimum, gross - earned);
     earned += step.reward;
     if (funds !== null) {
       if (funds < step.cost) {
-        if (!training) funds = days = null;
+        if (!reward) funds = days = null;
         else {
-          const reward = training + bonus;
           const needed = Math.ceil((step.cost - funds) / reward);
           days += needed;
           funds += needed * reward;

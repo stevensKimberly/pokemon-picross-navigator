@@ -1,6 +1,6 @@
 # Plan coverage
 
-This review uses the original Plan.md and later decisions in chat. The website uses the built-in game data and decrypted save import. The fictional demo and custom file inputs have been retired.
+The website uses built-in game data and decrypted save import.
 
 | Goal | Coverage |
 | --- | --- |

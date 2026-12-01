@@ -2,6 +2,7 @@ import { encounterSkill, medalGoals, skillNames, skillSizes } from './game-chall
 import { pokemonNames } from './pokemon-names.js';
 import { findRoute, summarizeRoute } from './planner.js';
 import { findMissionRoute, missionAwardCount, muralGoals, muralNeedsForGoal, totalMissionAwards, withMissionRewards } from './mission-routes.js';
+import { completionGoal, completionReached, findCompletionRoute } from './completion-route.js';
 
 const captureFact = id => `Pokémon ${id} captured`;
 const metrics = ['gross', 'puzzles', 'actions'];
@@ -19,12 +20,13 @@ const missionMedals = [
   ['alternate', 'Alt-World: Second Half', 600],
 ].map(([world, name, target], index) => ({ id: `mission-medal-${index}`, kind: 'Medal', world, name, target,
   label: `${name} · Earn ${target} ${world === 'normal' ? 'normal-world' : 'alternate-world'} mission awards` }));
-export const challengeGoals = [...skillGoals, ...medalGoals, ...missionMedals, ...muralGoals];
+export const challengeGoals = [completionGoal, ...skillGoals, ...medalGoals, ...missionMedals, ...muralGoals];
 
 const medalCount = (save, measure) => measure === 'tutorial' ? Number(save.present.includes('Cleared stage 00-05')) :
   save.present.filter(fact => (measure === 'areas' ? /^Opened Area (?!00$)\d{2}$/ : /^Pokémon \d+ captured$/).test(fact)).length;
 
 export function isGoalComplete(goal, save, confirmed = new Set(save.present)) {
+  if (goal.id === completionGoal.id) return completionReached(save);
   if (goal.murals) return muralNeedsForGoal(save, goal).every(mural => mural.unsolved === 0);
   if (goal.world) return missionAwardCount(save, goal.world) >= goal.target;
   if (goal.measure) return medalCount(save, goal.measure) >= goal.target;
@@ -119,6 +121,7 @@ function medalRoute(catalog, save, medal, objective) {
 }
 
 export function findChallengeRoute(catalog, save, id, objective) {
+  if (id === completionGoal.id) return findCompletionRoute(catalog, save, objective);
   const skill = skillGoals.find(goal => goal.id === id);
   if (skill) return withMissionRewards(catalog, save, skillRoute(catalog, save, skill, objective));
   const mission = [...missionMedals, ...muralGoals].find(goal => goal.id === id);

@@ -6,6 +6,7 @@ import { openingCatalog, newGameSave } from './game-planner.js';
 import { gameArea } from './game-reference.js';
 import { muralTileMissions } from './game-mural-data.js';
 import { muralRewards } from './game-challenge-data.js';
+import { completionGoal, completionReached } from './completion-route.js';
 
 test('mission cards decode party, skill and time requirements from the correct world', () => {
   assert.deepEqual(gameArea('normal', 0).stages[0].requirements, []);
@@ -78,4 +79,31 @@ test('a Mega capture includes the one-time pencil purchase when required', () =>
   state.present.push('Mega Pencil owned');
   const owned = findChallengeRoute(openingCatalog, state, 'capture-147', 'gross');
   assert.deepEqual(owned.steps.map(step => step.id), ['clear-05-02']);
+});
+
+test('full completion covers each world, both murals and required purchases', () => {
+  const route = findChallengeRoute(openingCatalog, newGameSave, completionGoal.id, 'puzzles');
+  assert.equal(route.partial, false);
+  assert.deepEqual(route.completion.map(item => item.remaining), [309, 309]);
+  const [normal, alternate, murals] = route.sections;
+  assert.equal(normal.steps.filter(step => step.kind === 'puzzle').length, 309);
+  assert.equal(alternate.steps.filter(step => step.world === 'alternate').length, 309);
+  assert.equal(alternate.steps.filter(step => step.id.startsWith('mega-tutorial-')).length, 3);
+  assert.equal(route.steps.filter(step => step.id === 'buy-mega-pencil').length, 1);
+  assert.equal(route.steps.filter(step => step.id === 'unlock-alt-world').length, 1);
+  assert.equal(murals.steps.filter(step => step.id.startsWith('solve-mural-')).reduce((total, step) => total + step.repetitions, 0), 128);
+  const facts = new Set(newGameSave.present);
+  for (const step of [...normal.steps, ...alternate.steps]) {
+    assert(step.requires.every(fact => facts.has(fact)), step.id);
+    assert(step.forbids.every(fact => !facts.has(fact)), step.id);
+    step.adds.forEach(fact => facts.add(fact));
+  }
+  const completedSave = {
+    ...newGameSave, present: [...facts], alternateUnlocked: true,
+    recordedStageClears: [...normal.steps, ...alternate.steps].filter(step => step.kind === 'puzzle')
+      .map(step => `${step.world ?? 'normal'}:${step.stage}`),
+    murals: [0, 1].map(() => ({ missing: 0, unsolved: 0, tiles: Array(64).fill(2) })),
+  };
+  assert(completionReached(completedSave));
+  assert.deepEqual(findChallengeRoute(openingCatalog, completedSave, completionGoal.id, 'puzzles').steps, []);
 });

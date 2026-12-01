@@ -36,3 +36,4 @@ console.log('];');
 console.log(`export const rareEncounters = ${JSON.stringify(rareIds)};`);
 const energy = read('stamina_count.dat', 317);
 console.log(`export const stageEnergy = ${JSON.stringify([...energy.subarray(0, 306)])};`);
+console.log(`export const megaTutorialEnergy = ${JSON.stringify([...energy.subarray(311, 314)])};`);

@@ -10,9 +10,9 @@ From the checkout, run `python3 -m http.server 4173 --bind 127.0.0.1` and open `
 
 In **Progress data**, select any decrypted Pokémon Picross save with the supported 14,920-byte `20151110a` layout. The route planner names the active file. Use **Clear imported save** to unload it, or **Reset all adjustments** to start over with that save’s original progress. The map shows balance, clears, mission awards, best times, and normal-world access and prices. Return to the game map after claiming rewards before exporting a save.
 
-The planner uses board connections for ordinary catches and cross-checked gates. It can enter from either side, including Area 29 into Area 28, and skips purchases already recorded in the save. Enter a **Starting Picrites** override to compare affordability. Select your minimum **Daily Training payout** in Picrites per day and set your **Available party slots**. Funding estimates include feasible mission rewards and modeled increases to the training payout.
+The planner uses board connections for ordinary catches and cross-checked gates. It can enter from either side and skips purchases already recorded in the save. Enter a **Starting Picrites** override to compare affordability. Choose your **Daily Training payout** tier and optionally include the two-Picrite time bonus. Estimates apply that tier to the base reward for the number of unlocked areas at each step.
 
-The goal estimate starts with a full energy bar at the capacity in your save. You can change the capacity and the number of full bars you plan to spend per day. The default is one bar, and the maximum uses the game’s refill rate of one energy per minute. The estimate allows Daily Training on the same days and accounts for the order of purchases. It excludes puzzle-solving time, failed attempts, cooldowns, and paid refills.
+The goal estimate starts with a full energy bar at the capacity in your save. Set **Daily energy budget** to the number of bars you plan to spend per day. The estimate allows Daily Training on the same days and accounts for purchase order. It excludes puzzle-solving time, failed attempts, cooldowns, and paid refills.
 
 ### Manual save check
 
@@ -23,6 +23,8 @@ The goal estimate starts with a full energy bar at the capacity in your save. Yo
 Stage cards jump to the map. Use the separate **Complete** button or **Undo** for browser-local clears. Mission cards show saved history and current readiness independently, and the checklist separates ready one-attempt missions from other replayable skipped missions. Readiness assumes you can solve timed puzzles and wait for skills to recover.
 
 **Filter goals** accepts `Slow Time 15x15`, `First Friend`, `Area 25`, or `mural`. Choose either mural or both together. The imported save supplies the missing and unsolved tile counts, and routes use the specific missions that award the selected tiles. Completed goals are hidden. Medal and mural routes can return partial plans when a dependency is outside the model. Mega stages appear in both worlds, and the planner includes the Mega Pencil purchase when required. If you already bought the pencil without clearing a Mega stage, record that in **Progress data**.
+
+**Complete the game** follows the Pokémon Picross Master medal’s clear requirements. It covers Normal, Alt-World, and both murals. The planner compares stage orders that can earn mural tiles on first clears and includes password and timed encounters. The estimate excludes waiting for timed encounters. The completion goal covers puzzle clears and the missions required to collect mural tiles.
 
 To edit saved Picrites, import a decrypted save, enter a starting balance, and choose **Download save with edited Picrites**. Keep the original as a backup. The download is a separate copy and only the balance field is edited.
 

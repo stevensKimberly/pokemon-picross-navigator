@@ -21,8 +21,7 @@ export function energySchedule(save) {
   }
 
   return {
-    take(step, training) {
-      const reward = training ? training + (save.trainingBonus ?? 0) : 0;
+    take(step, reward) {
       if (balance !== null && balance < step.cost) {
         if (!reward) balance = null;
         else {

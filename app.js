@@ -168,15 +168,15 @@ function appendMissions(card, stage, world) {
 }
 
 function drawRoute() {
-  if ($('map-world').value === 'normal') {
-    const area = mapArea;
-    if (area === null) { map?.showRoute(routeSteps); return; }
-    const prefix = `${String(area).padStart(2, '0')}-`;
-    map?.showRoute(routeSteps.map(({ stage, mapFrom, mapTo }) => ({
-      stage: stage?.startsWith(prefix) ? String(Number(stage.slice(prefix.length))) :
-        mapFrom === area ? `a${mapTo}` : mapTo === area ? `a${mapFrom}` : undefined,
-    })));
-  }
+  const world = $('map-world').value;
+  const steps = routeSteps.filter(step => (step.world ?? 'normal') === world);
+  const area = mapArea;
+  if (area === null) { map?.showRoute(steps); return; }
+  const prefix = `${String(area).padStart(2, '0')}-`;
+  map?.showRoute(steps.map(({ stage, mapFrom, mapTo }) => ({
+    stage: stage?.startsWith(prefix) ? String(Number(stage.slice(prefix.length))) :
+      mapFrom === area ? `a${mapTo}` : mapTo === area ? `a${mapFrom}` : undefined,
+  })));
 }
 
 function clearRoute() {
@@ -344,6 +344,7 @@ $('reset-adjustments').addEventListener('click', () => {
   $('route-form').reset();
   $('picrite-override').value = '';
   $('training-payout').value = '0';
+  $('training-speed').checked = false;
   $('energy-capacity').value = '';
   $('energy-bars').value = '1';
   $('party-slots').value = String(gameProgress?.partySlots ?? 1);
@@ -374,15 +375,16 @@ function renderEnergySettings() {
   const maximum = maximumEnergyBars(capacity);
   const select = $('energy-bars');
   const selected = Math.min(Number(select.value) || 1, maximum);
-  select.replaceChildren(...Array.from({ length: maximum }, (_, i) => element('option', i + 1)));
+  select.replaceChildren(...Array.from({ length: maximum }, (_, i) => {
+    const bars = i + 1;
+    const option = element('option', `${bars} full ${bars === 1 ? 'bar' : 'bars'}`);
+    option.value = String(bars);
+    return option;
+  }));
   select.value = String(selected);
   select.disabled = capacity === 0;
   const source = gameProgress?.energyCapacity !== undefined ? 'Saved capacity' : 'Starting estimate';
   $('energy-capacity').options[0].textContent = `${source} · ${save.energyCapacity ? `${save.energyCapacity} energy` : 'Unlimited energy'}`;
-  const hours = Math.floor(capacity / 60);
-  const minutes = capacity % 60;
-  $('energy-help').textContent = capacity ?
-    `A full refill takes ${hours}h ${minutes}m. Up to ${maximum} full bars fit in 24 hours.` : 'Energy does not limit this estimate.';
 }
 
 $('energy-capacity').addEventListener('change', renderEnergySettings);
@@ -391,6 +393,7 @@ function routeSave() {
   const override = $('picrite-override').value;
   return { ...save, picrites: override === '' ? save.picrites : Number(override),
     trainingBonus: Number($('training-payout').value), energyCapacity: routeEnergyCapacity(),
+    trainingTimeBonus: $('training-speed').checked ? dailyTrainingTimeBonus : 0,
     energyBars: Number($('energy-bars').value) };
 }
 
@@ -398,15 +401,16 @@ function renderTrainingPayouts() {
   const select = $('training-payout');
   const selectedBonus = select.value || '0';
   const base = save.trainingMinimum || catalog.baseTrainingRewards[1];
-  $('training-label').textContent = save.trainingMinimum ? 'Minimum Daily Training payout' : 'Minimum Daily Training payout once unlocked';
+  const timeBonus = $('training-speed').checked ? dailyTrainingTimeBonus : 0;
+  $('training-label').textContent = save.trainingMinimum ? 'Daily Training payout' : 'Daily Training payout once unlocked';
   select.replaceChildren(...[...new Set(dailyTrainingLevelBonuses)].map(bonus => {
-    const option = element('option', `${base + bonus} Picrites per day`);
+    const option = element('option', `${base + bonus + timeBonus} Picrites per day`);
     option.value = String(bonus);
     return option;
   }));
   select.value = selectedBonus;
-  $('training-help').textContent = `The payout combines areas unlocked and one of four bonuses across all ten training levels. Beating the time target can earn ${dailyTrainingTimeBonus} extra Picrites (two minutes at levels 8–10). Funding estimates use the minimum payout.`;
 }
+$('training-speed').addEventListener('change', renderTrainingPayouts);
 
 $('export-save').addEventListener('click', () => {
   if (!importedBytes || !$('picrite-override').reportValidity()) return;
@@ -533,11 +537,19 @@ function showRoute(result) {
     (result.medal ? 'Medal requirement met in this save. Check the in-game Medal List.' : result.target ? 'A qualifying Pokémon is already captured.' : 'This goal is already complete.');
   if (result.target) $('route-result').append(element('p', `Skill provider: ${result.target}`));
   reportMedalNeed();
+  for (const { world, remaining } of result.completion ?? []) {
+    $('route-result').append(element('p', `${world === 'normal' ? 'Normal world' : 'Alt-World'} · ${remaining} ${remaining === 1 ? 'puzzle' : 'puzzles'} left to clear.`));
+  }
   for (const { name, missing, unsolved } of result.muralNeeds ?? []) {
     if (!unsolved) continue;
     $('route-result').append(element('p', `${name} · ${missing} of 64 tiles missing · ${unsolved} tile puzzles left to solve.`));
   }
   for (const dependency of result.dependencies ?? []) $('route-result').append(element('p', dependency));
+  if (result.unavailable?.length) {
+    const pending = element('details');
+    pending.append(element('summary', `Stages outside this route (${result.unavailable.length})`), list(result.unavailable));
+    $('route-result').append(pending);
+  }
   if (result.limited) $('route-result').append(element('p', 'Some alternatives reached the search limit. This route is the best one found.'));
   routeSteps = result.steps;
   drawRoute();
@@ -553,21 +565,34 @@ function showRoute(result) {
     [result.partial ? 'Estimated days for listed steps' : 'Estimated days to reach goal', result.calendarDays],
   ]) values.append(element('dt', label), element('dd', value ?? 'Unknown'));
   $('route-result').append(element('p', balance), values);
-  $('route-result').append(element('p', 'The goal estimate starts with a full bar, counts energy for successful solves, and allows Daily Training on the same days. It excludes solve time, failed attempts, and paid refills.'));
+  $('route-result').append(element('p', result.timed ?
+    'The estimate excludes time spent waiting for timed encounters, as well as solve time and paid refills.' :
+    'The estimate starts with a full bar and assumes successful solves and one Daily Training session per day.'));
   if (result.steps.length) {
-    $('route-result').append(element('h3', 'Steps'), list(result.steps.map(step => {
+    const labels = steps => steps.map(step => {
       const rewards = [step.cost && `spend ${step.cost} Picrites`, step.reward && `earn ${step.reward} Picrites`,
         step.muralTiles && `earn ${step.muralTiles} mural ${step.muralTiles === 1 ? 'tile' : 'tiles'}`,
         step.minimumEnergyCapacity && 'Professor Tetra funds the required upgrade to 200 energy'].filter(Boolean);
       return rewards.length ? `${step.label} (${rewards.join(', ')})` : step.label;
-    }), 'ol'));
+    });
+    $('route-result').append(element('h3', 'Steps'));
+    if (result.sections) {
+      for (const { label, steps } of result.sections) {
+        const section = element('details');
+        section.open = result.sections.length === 1;
+        section.append(element('summary', `${label} (${steps.length} steps)`), list(labels(steps), 'ol'));
+        $('route-result').append(section);
+      }
+    } else {
+      $('route-result').append(list(labels(result.steps), 'ol'));
+    }
   }
 }
 
 for (const id of ['goal', 'objective']) $(id).addEventListener('change', clearRoute);
 $('goal-filter').addEventListener('input', () => { clearRoute(); renderGoals(); });
 $('route-reset').addEventListener('click', () => { clearRoute(); $('route-status').textContent = 'Route cleared.'; });
-for (const id of ['picrite-override', 'training-payout', 'energy-capacity', 'energy-bars']) $(id).addEventListener('change', () => {
+for (const id of ['picrite-override', 'training-payout', 'training-speed', 'energy-capacity', 'energy-bars']) $(id).addEventListener('change', () => {
   if ((routeSteps.length || worker) && $('goal').value) $('route-form').requestSubmit();
 });
 $('route-form').addEventListener('submit', event => {
