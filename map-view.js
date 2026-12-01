@@ -5,7 +5,7 @@ const typeHues = { Normal: 45, Fire: 17, Water: 210, Electric: 51, Grass: 105, I
   Fighting: 8, Poison: 280, Ground: 34, Flying: 200, Psychic: 320, Bug: 74, Rock: 39, Ghost: 255,
   Dragon: 244, Dark: 280, Steel: 206, Fairy: 331 };
 
-export function renderMap(root, catalog, stages, element, puzzleCard, reference = false) {
+export function renderMap(root, catalog, stages, element, puzzleCard, reference = false, stageArtwork) {
   const { edges, columns } = buildPuzzleGraph(catalog);
   const board = reference ? catalog.board : undefined;
   const byId = new Map(stages.map(stage => [stage.id, stage]));
@@ -72,6 +72,15 @@ export function renderMap(root, catalog, stages, element, puzzleCard, reference 
             tile.className = (Number(value) & (1 << col)) ? 'filled' : '';
             icon.append(tile);
           }
+        }
+        const fallback = [...icon.children];
+        const image = stageArtwork?.(stage, () => {
+          icon.classList.remove('with-artwork');
+          icon.replaceChildren(...fallback);
+        });
+        if (image) {
+          icon.classList.add('with-artwork');
+          icon.replaceChildren(image);
         }
       }
       const status = element('span', reference ? stage.mapStatus : stage.status === 'Feasible' ? 'Ready' : stage.status);

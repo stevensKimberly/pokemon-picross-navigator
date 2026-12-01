@@ -28,11 +28,14 @@ button:disabled { background: #e2ebf4; color: #43546a; border-color: #9ab0c7; cu
 form { display: grid; grid-template-columns: minmax(0, 1fr); gap: .45rem; margin-top: 1rem; }
 form button { justify-self: start; margin-top: .4rem; }
 input[type=search] { min-height: 2.75rem; padding: .45rem .75rem; border: 1px solid #728eac; border-radius: .4rem; background: #fff; }
+.checklist-scroll { max-block-size: 29rem; overflow-y: auto; scrollbar-color: #6385aa #eaf5fd; }
 .checklist-entry { display: flex; align-items: stretch; gap: .25rem; margin-block: .6rem; border: 1px solid #aec9e2; border-radius: .55rem; overflow: clip; }
 .checklist-entry .clear-card { flex: 1; min-width: 0; text-align: left; border: 0; border-radius: 0; color: #163455; background: #eff7ff; }
 .complete-action { flex: 0 0 auto; margin: .25rem; }
 .checklist-entry .clear-card:hover:not(:disabled) { background: #deefff; }
 .checklist-entry .clear-card:focus-visible { outline-offset: -3px; }
+.clear-card:has(.checklist-art) { display: flex; align-items: center; gap: .5rem; }
+.checklist-art { flex: none; width: 2rem; height: 2rem; object-fit: contain; image-rendering: pixelated; }
 .checklist-entry > details { border: 0; border-radius: 0; margin: 0; padding: .3rem .65rem; font-size: .85rem; }
 .manually-checked .clear-card, .manually-checked > details { background: #e2f4d9; color: #26533c; }
 #unlocks { border: 2px solid #a26610; background: #fff0c2; border-radius: .75rem; margin-top: .8rem; padding: .8rem; }
@@ -77,6 +80,8 @@ dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 650; }
 .area-thumbnail > span { background: #ffffffa0; }
 .area-thumbnail > .stage-pixel { background: #537aa4; }
 .area-thumbnail > .exit-pixel { background: #bc6f20; }
+.area-pin .area-thumbnail[hidden] { display: none; }
+.area-artwork { width: 4rem; height: 1.25rem; object-fit: contain; image-rendering: pixelated; }
 .mission-badge { display: inline-block; margin-inline-start: .35rem; padding: .05rem .35rem; border-radius: .3rem; color: #263f55; background: #e7eff9; font-size: .76rem; }
 .mission-feasible { background: #dff1d5; color: #295034; }
 .mission-blocked { background: #ffe5c2; color: #693a18; }
@@ -95,6 +100,9 @@ input[type=number] { min-width: 0; min-height: 2.75rem; padding: .45rem .75rem; 
 .physical-map .map-node strong { grid-column: 1 / -1; grid-row: 1; margin-bottom: .22rem; }
 .physical-map .node-icon { grid-row: 2 / span 2; height: 1.5rem; }
 .node-icon.node-art { display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); gap: 2px; padding: 4px; background: hsl(var(--tile-hue) 45% 92%); }
+.node-icon.with-artwork { display: grid; grid-template: 1fr / 1fr; padding: 0; background: transparent; }
+.node-icon .stage-artwork { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
+.inspector-artwork { display: block; width: 8rem; height: 6rem; margin-top: .6rem; object-fit: contain; image-rendering: pixelated; }
 .node-art span { width: 100%; height: 100%; background: hsl(var(--tile-hue) 43% 83%); }
 .node-art .filled { background: hsl(var(--tile-hue) 57% 37%); }
 .node-save-status { grid-column: 2; justify-self: start; margin-top: .3rem; padding: .11rem .29rem; border-radius: .25rem; background: #e7edf5; color: #334a69; font-size: .69rem; }

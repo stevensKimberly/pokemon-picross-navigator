@@ -30,7 +30,7 @@ export function worldLayout(areas) {
   return { edges, positions, width: 136 + (groups.size - 1) * stepX, height: 102 + (stackHeight - 1) * stepY };
 }
 
-export function renderWorldMap(root, world, progress, element, openArea, startingZoom = 1) {
+export function renderWorldMap(root, world, progress, element, openArea, startingZoom = 1, areaArtwork) {
   const layout = worldLayout(gameMaps[world]);
   const scroller = element('div');
   scroller.className = 'map-scroll world-scroll';
@@ -76,7 +76,11 @@ export function renderWorldMap(root, world, progress, element, openArea, startin
     }
     const access = element('span', gameStatus === 'Locked' ? `Locked · ${unlockCost} Picrites` : gameStatus);
     access.className = 'area-access';
-    pin.append(title, thumbnail, element('span', `${gameMaps[world][area].puzzles} stages`), access);
+    const image = areaArtwork?.(area, () => { thumbnail.hidden = false; });
+    if (image) thumbnail.hidden = true;
+    pin.append(title, thumbnail);
+    if (image) pin.append(image);
+    pin.append(element('span', `${gameMaps[world][area].puzzles} stages`), access);
     if (gameStatus === 'Unlocked') pin.classList.add('area-visited');
     Object.assign(pin.style, { left: `${x}px`, top: `${y}px` });
     pin.addEventListener('click', () => openArea(area, true));

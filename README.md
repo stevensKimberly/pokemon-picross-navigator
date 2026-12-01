@@ -1,6 +1,6 @@
-# Picross Navigator
+# PokePicross Navigator
 
-Picross Navigator checks whether every mission in a puzzle can be completed in one attempt and plans routes to Pokémon, skills for a puzzle size, medals, and murals. It runs as a static site and reads files locally in the browser.
+PokePicross Navigator checks whether every mission in a puzzle can be completed in one attempt and plans routes to Pokémon, skills for a puzzle size, medals, and murals. It runs as a static site and reads files locally in the browser.
 
 ## Run locally
 
@@ -27,5 +27,7 @@ Stage cards jump to the map. Use the separate **Complete** button or **Undo** fo
 **Complete the game** follows the Pokémon Picross Master medal’s clear requirements. It covers Normal, Alt-World, and both murals. The planner compares stage orders that can earn mural tiles on first clears and includes password and timed encounters. The estimate excludes waiting for timed encounters. The completion goal covers puzzle clears and the missions required to collect mural tiles.
 
 To edit saved Picrites, import a decrypted save, enter a starting balance, and choose **Download save with edited Picrites**. Keep the original as a backup. The download is a separate copy and only the balance field is edited.
+
+In **Map artwork**, select local PNG, WebP, or JPEG images named `area-05.png` or `stage-05-02.png`. Prefix a filename with `alt-` for Alt-World artwork. Images are used for the current browser session.
 
 See [Plan coverage](PLAN-STATUS.md), [Development](DEVELOPMENT.md), and [References](REFERENCES.md).

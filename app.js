@@ -36,6 +36,7 @@ let routeSteps = [];
 let routeGoals = [];
 const manualStorageKey = 'picross-navigator-checked-v1';
 const manualChecks = new Set();
+const artworkUrls = new Map();
 try {
   const items = JSON.parse(localStorage.getItem(manualStorageKey) ?? '[]');
   if (Array.isArray(items)) for (const item of items) if (typeof item === 'string') manualChecks.add(item);
@@ -132,6 +133,7 @@ function checklistEntry(stage, world = 'normal') {
   button.type = 'button';
   button.className = 'clear-card';
   button.dataset.stage = localId;
+  addChecklistArtwork(button);
   button.setAttribute('aria-label', `View ${stage.label} on the map`);
   button.addEventListener('click', () => { $('map-world').value = world; focusArea(area, true, String(number)); });
   row.append(button);
@@ -145,6 +147,62 @@ function checklistEntry(stage, world = 'normal') {
   }
   return row;
 }
+
+function artworkImage(key, className, onError) {
+  const url = artworkUrls.get(key);
+  if (!url) return;
+  const img = element('img');
+  img.className = className;
+  img.alt = '';
+  img.loading = 'lazy';
+  img.decoding = 'async';
+  img.addEventListener('error', () => { img.remove(); onError?.(); }, { once: true });
+  img.src = url;
+  return img;
+}
+
+function addChecklistArtwork(button) {
+  button.querySelector('.checklist-art')?.remove();
+  const key = button.dataset.stage.replace(/^(alternate:)?/, (_, alt) => alt ? 'alt-stage-' : 'stage-');
+  const image = artworkImage(key, 'checklist-art');
+  if (image) button.prepend(image);
+}
+
+function refreshArtwork() {
+  renderPuzzleMap();
+  for (const button of $('puzzles-title').parentElement.querySelectorAll('.clear-card')) addChecklistArtwork(button);
+  $('clear-artwork').disabled = !artworkUrls.size;
+}
+
+$('artwork-files').addEventListener('change', event => {
+  const input = event.currentTarget;
+  let accepted = 0;
+  for (const file of input.files) {
+    const match = /^(alt-)?(area|stage)-(\d{2})(?:-(\d{2}))?\.(png|webp|jpe?g)$/i.exec(file.name);
+    if (!match) continue;
+    const [, alt, kind, area, stage] = match;
+    const board = gameMaps[alt ? 'alternate' : 'normal'][Number(area)];
+    if (!board || (kind.toLowerCase() === 'area' ? stage !== undefined : !(Number(stage) >= 1 && Number(stage) <= board.puzzles))) continue;
+    const key = file.name.slice(0, file.name.lastIndexOf('.')).toLowerCase();
+    if (artworkUrls.has(key)) URL.revokeObjectURL(artworkUrls.get(key));
+    artworkUrls.set(key, URL.createObjectURL(file));
+    accepted++;
+  }
+  const skipped = input.files.length - accepted;
+  if (accepted) refreshArtwork();
+  $('artwork-status').textContent = [
+    accepted ? `${artworkUrls.size} artwork ${artworkUrls.size === 1 ? 'file' : 'files'} selected.` : '',
+    skipped ? `${skipped} ${skipped === 1 ? 'file' : 'files'} skipped. Check filenames and image formats.` : '',
+  ].filter(Boolean).join(' ');
+  input.value = '';
+});
+$('clear-artwork').addEventListener('click', () => {
+  for (const url of artworkUrls.values()) URL.revokeObjectURL(url);
+  artworkUrls.clear();
+  refreshArtwork();
+  $('artwork-status').textContent = 'Local artwork cleared.';
+  $('artwork-files').focus();
+});
 
 function getMissions(world, stage) {
   return missionStatus(world, stage, effectiveProgress, Number($('party-slots').value),
@@ -205,8 +263,10 @@ function renderPuzzleMap() {
     $('map-source').textContent = `${world === 'normal' ? 'Normal world' : 'Alternate world'} · All areas`;
   }
   map?.dispose();
+  const prefix = world === 'alternate' ? 'alt-' : '';
   if (area === null) {
-    map = renderWorldMap($('map-content'), world, effectiveProgress, element, focusArea, worldZoom);
+    map = renderWorldMap($('map-content'), world, effectiveProgress, element, focusArea, worldZoom,
+      (area, onError) => artworkImage(`${prefix}area-${String(area).padStart(2, '0')}`, 'area-artwork', onError));
     drawRoute();
     return;
   }
@@ -214,6 +274,8 @@ function renderPuzzleMap() {
     const card = element('details');
     card.append(element('summary', stage.label));
     if (stage.destination === undefined) {
+      const image = artworkImage(`${prefix}stage-${stage.code}`, 'inspector-artwork');
+      if (image) card.append(image);
       card.append(element('p', stage.mapStatus));
       card.append(element('p', `Puzzle size: ${stage.width} × ${stage.height}`));
       if (stage.energy) card.append(element('p', `Energy for a clean solve: ${stage.energy}`));
@@ -262,7 +324,8 @@ function renderPuzzleMap() {
     }
     return card;
   };
-  map = renderMap($('map-content'), game, game.stages, element, referenceCard, true);
+  map = renderMap($('map-content'), game, game.stages, element, referenceCard, true,
+    (stage, onError) => artworkImage(`${prefix}stage-${stage.code}`, 'stage-artwork', onError));
   drawRoute();
 }
 
@@ -503,12 +566,16 @@ function render(message = '', rememberGoal) {
   const preferred = goals.find(goal => goal.kind === 'Area')?.id;
   renderGoals(rememberGoal || preferred);
   renderPuzzleMap();
-  const empty = 'No puzzles in this list.';
-  $('mission-ready').replaceChildren(...(missionsReady.length ? missionsReady : [element('p', 'No confirmed one-attempt missions are ready.') ]));
-  $('mission-replay').replaceChildren(...(replays.length ? replays : [element('p', 'No additional skipped missions are ready.') ]));
-  $('ready').replaceChildren(...(ready.length ? ready : [element('p', empty)]));
-  $('other').replaceChildren(...(other.length ? other : [element('p', empty)]));
-  $('completed').replaceChildren(...(completed.length ? completed : [element('p', empty)]));
+  for (const [id, cards, empty] of [
+    ['mission-ready', missionsReady, 'No confirmed one-attempt missions are ready.'],
+    ['mission-replay', replays, 'No additional skipped missions are ready.'],
+    ['ready', ready], ['other', other], ['completed', completed],
+  ]) {
+    const section = $(id);
+    const top = section.scrollTop;
+    section.replaceChildren(...(cards.length ? cards : [element('p', empty ?? 'No puzzles in this list.')]));
+    section.scrollTop = top;
+  }
   $('completed-title').textContent = `Cleared stages (${completed.length})`;
   $('manual-count').textContent = manualChecks.size ? `${manualChecks.size} manually checked.` : '';
   $('reset-completed').disabled = !manualChecks.size;
